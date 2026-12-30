@@ -9,6 +9,11 @@
 #include "memory_map.hpp"
 #include "portapack_shared_memory.hpp"
 
+/* Built as an external app, the application would lie behind this image, where the pictures go. */
+#if !defined(FLASH_TIER) || FLASH_TIER < 2
+#error "dvbt_rx has to be part of the firmware: build with FLASH_TIER 2 (BOARD=PRALINE)"
+#endif
+
 extern "C" uint8_t _textdata[], _data[], _edata[];
 
 namespace {

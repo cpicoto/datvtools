@@ -1,7 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # matrix.sh <gen> <host>: guard mod rate snr offset ppm symbols
-run() { d=$(mktemp -d); "$GEN" $1 $2 $3 $4 $5 $6 $7 $d/a.s16 $d/a.ts; printf '%-26s ' "$*"; "$HOST" $d/a.s16 $d/a.ts; rm -r "$d"; }
+run() {
+    d=$(mktemp -d) || return 1
+    "$GEN" $1 $2 $3 $4 $5 $6 $7 $d/a.s16 $d/a.ts && printf '%-26s ' "$*" && "$HOST" $d/a.s16 $d/a.ts
+    r=$?
+    rm -r "$d"
+    return $r
+}
 export GEN=$1 HOST=$2
 [ -n "$3" ] && { shift 2; run "$@"; exit; }
 xargs -P 3 -I{} sh -c '"$0" "$GEN" "$HOST" {}' "$0" <<L

@@ -19,6 +19,7 @@ t high-vlc 640x360 keyint=6:cabac=0:8x8dct=1:bitrate=600
 t matrices 640x360 keyint=6:cqm=jvt:cabac=1:8x8dct=1:qp=18
 t mat-vlc 640x360 keyint=6:cqm=jvt:cabac=0:8x8dct=1:qp=30
 t slices 640x480 keyint=6:slices=4:bitrate=400
+t parts 640x480 keyint=6:slice-max-mbs=17:bitrate=400
 t fine 320x180 keyint=6:qp=2:cabac=1
 t fine-vlc 320x180 keyint=6:qp=2:cabac=0
 t coarse 1280x720 keyint=6:qp=44

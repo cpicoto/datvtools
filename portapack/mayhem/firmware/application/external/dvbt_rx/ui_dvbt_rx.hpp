@@ -32,6 +32,8 @@ class Recorder {
     Recorder(const Recorder&) = delete;
     Recorder& operator=(const Recorder&) = delete;
 
+    /* Writes what is left and stops. False if anything could not be written. */
+    bool finish();
     uint32_t written() const { return written_; }  // bytes
     uint32_t gaps() const { return gaps_; }
     bool failed() const { return failed_; }

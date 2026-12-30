@@ -71,8 +71,14 @@ Recorder::Recorder(const dvbt::PacketRing& ring, File&& file)
 }
 
 Recorder::~Recorder() {
+    finish();
+}
+
+bool Recorder::finish() {
     stop_ = true;
     if (thread_) chThdWait(thread_);
+    thread_ = nullptr;
+    return !failed_;
 }
 
 msg_t Recorder::entry(void* p) {
@@ -108,6 +114,7 @@ void Recorder::run() {
         if (r.is_error() || r.value() != fill) failed_ = true;
         written_ = written_ + fill;
     }
+    if (file_.sync().is_valid()) failed_ = true;
 }
 
 /* ---- picture ---- */
@@ -277,7 +284,7 @@ void DvbtRxView::toggle_record() {
 }
 
 void DvbtRxView::stop_record() {
-    const bool failed = recorder_->failed();
+    const bool failed = !recorder_->finish();
     recorder_.reset();
     button_record.set_text("Record");
     text_record.set(failed ? "SD card error, stopped" : file_name_);

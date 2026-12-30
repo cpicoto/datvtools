@@ -61,17 +61,20 @@ int main(int argc, char** argv) {
                 t.pic[2].at(k) = m.cr[y * h264::Decoder::kStride + x];
             }
     };
-    o.end = [](void* c, uint32_t n, bool whole) {
-        auto& t = *static_cast<Feed*>(c);
-        if (!whole || n != t.pic[0].size() / 256) return;
+    o.end = [](void*, uint32_t, bool) {};
+    const auto write = [](const Feed& t) {
         for (int i = 0; i < 3; ++i)
             for (size_t y = 0; y < (i ? t.f.height / 2u : t.f.height); ++y)
                 std::fwrite(t.pic[i].data() + y * t.w * (i ? 8 : 16), 1, i ? t.f.width / 2u : t.f.width, t.out);
     };
     auto d = std::make_unique<h264::Decoder>();
     d->init(&s->in, o);
-    while (!s->in.quit) d->nal();
     const auto& st = d->stats();
+    for (uint32_t seen = 0; !s->in.quit;) {
+        d->nal();
+        if (st.pictures != seen) write(*s);
+        seen = st.pictures;
+    }
     std::printf("pictures %u broken %u other slices %u trouble %d, decoder %zu bytes\n", st.pictures, st.broken, st.others,
                 static_cast<int>(st.trouble), sizeof(h264::Decoder));
     return std::fclose(s->out);

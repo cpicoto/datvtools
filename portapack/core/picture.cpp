@@ -29,8 +29,10 @@ void Picture::init(const PacketRing* in, RowRing* out, bool (*wait)()) {
     o.block = [](void* c, const h264::Macroblock& m) { static_cast<Picture*>(c)->block(m); };
     o.end = [](void* c, uint32_t, bool whole) {
         auto& t = *static_cast<Picture*>(c);
-        if (whole) t.publish();
-        t.band_ = -1;
+        if (!whole)
+            t.band_ = -1;
+        else if (t.band_whole())
+            t.publish();
     };
     decoder_.init(&input_, o);
 }
@@ -180,10 +182,14 @@ bool Picture::begin(const h264::Format& f) {
     return true;
 }
 
+bool Picture::band_whole() const { return band_ >= 0 && band_x_ * 16 >= format_.width; }
+
+/* Drops the band instead if a part of it never came. */
 void Picture::publish() {
-    if (band_ < 0) return;
-    barrier();
-    rows_->head = rows_->head + band_n_;
+    if (band_whole()) {
+        barrier();
+        rows_->head = rows_->head + band_n_;
+    }
     band_ = -1;
 }
 
@@ -211,7 +217,9 @@ void Picture::block(const h264::Macroblock& mb) {
             std::memset(rows_->pixel[slot], 0, sizeof(rows_->pixel[slot]));
         }
         band_ = mb.y;
+        band_x_ = 0;
     }
+    if (mb.x == band_x_) ++band_x_;
     const uint32_t x0 = first_at(mb.x * 16u, w, format_.width), x1 = first_at(mb.x * 16u + 16, w, format_.width);
     constexpr uint32_t s = h264::Decoder::kStride;
     for (uint32_t i = 0; i < band_n_; ++i) {

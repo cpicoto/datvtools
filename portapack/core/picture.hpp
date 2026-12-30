@@ -39,6 +39,7 @@ class Picture {
     void section(const uint8_t* p, size_t n, uint32_t pid);
     bool begin(const h264::Format& f);
     void block(const h264::Macroblock& mb);
+    bool band_whole() const;
     void publish();
 
     const PacketRing* in_;
@@ -53,7 +54,8 @@ class Picture {
     const uint8_t* held_p_;
     uint8_t packet_[188];
 
-    int32_t band_;  // macroblock row being filled, -1 for none
+    int32_t band_;  // macroblock row being filled, -1 for none; slices may share one
+    uint32_t band_x_;  // macroblocks it has, from the left without a gap
     uint32_t band_y_, band_n_;
     uint32_t box_x_, box_y_, share_;
     h264::Input input_;

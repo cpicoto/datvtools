@@ -180,6 +180,7 @@ bool Viterbi::step2(uint32_t first, uint32_t second) {
     step<false>(metric_[0], metric_[1], first, d);
     step<true>(metric_[1], metric_[0], second, d + 2);
     t_ += 2;
+    if (t_ == 0) t_ = kRing;  // wrapped after hours: the same place in the ring, still warmed up
     if ((t_ & 7) != 0) return false;
     renormalise();
     if ((t_ & 63) != 0) return false;

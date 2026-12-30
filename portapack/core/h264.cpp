@@ -301,12 +301,13 @@ void Decoder::sps() {
     const uint32_t w = ue() + 1, map = ue() + 1;
     frame_only_ = bits(1);
     const uint32_t h = frame_only_ ? map : map * 2;
-    if (!frame_only_) bits(1);
+    mbaff_ = !frame_only_ && bits(1);
     bits(1);
     uint32_t crop[4] = {0, 0, 0, 0};
     if (bits(1))
         for (auto& c : crop) c = ue();
     const uint32_t step_y = frame_only_ ? 2 : 4;
+    if (crop[0] || crop[2]) unsupported_ = true;  // blocks are handed out from the uncropped corner
     fmt_.sar_w = fmt_.sar_h = 1;
     if (bits(1) && bits(1)) {
         const uint32_t idc = bits(8);
@@ -320,6 +321,7 @@ void Decoder::sps() {
         }
     }
     have_pps_ = false;
+    next_ = kLostPicture;
     have_sps_ = !error_ && !nal_.lost() && nal_.over() < 5 && w <= 256 && h <= 256 &&
                 (crop[0] + crop[1]) * 2 < w * 16 && (crop[2] + crop[3]) * step_y < h * 16 && frame_bits_ <= 16 &&
                 poc_bits_ <= 16;
@@ -384,14 +386,14 @@ void Decoder::slice(uint32_t header) {
     if (ue() != pps_id_ || !have_sps_ || !have_pps_ || error_) return;
     stats_.trouble = unsupported_ ? Trouble::kFormat : w_ > kMaxWidth ? Trouble::kTooBig : Trouble::kNone;
     if (stats_.trouble != Trouble::kNone) return;
-    bits(frame_bits_);
-    if (!frame_only_ && bits(1)) {
+    uint32_t id[3] = {bits(frame_bits_), 0, 0};
+    if (mbaff_ || (!frame_only_ && bits(1))) {
         stats_.trouble = Trouble::kInterlaced;
         return;
     }
-    if (idr) ue();
+    if (idr) id[1] = ue() + 1;
     if (poc_type_ == 0) {
-        bits(poc_bits_);
+        id[2] = bits(poc_bits_);
         if (bottom_poc_) se();
     } else if (poc_type_ == 1 && !delta_zero_) {
         se();
@@ -414,7 +416,13 @@ void Decoder::slice(uint32_t header) {
         se();
     }
     if (error_ || first_ >= static_cast<uint32_t>(w_ * h_) || qp_ < 0 || qp_ > 51) return;
-    if (first_ == 0 && !out_.begin(out_.ctx, fmt_)) return;
+    if (first_ == 0) {
+        next_ = 0;
+        std::memcpy(picture_id_, id, sizeof(id));
+        if (!out_.begin(out_.ctx, fmt_)) return;
+    } else if (first_ != next_ || std::memcmp(picture_id_, id, sizeof(id)) != 0) {
+        next_ = kLostPicture;  // a slice before this one is missing
+    }
 
     if (cabac_) start_cabac(qp_);
     dqp_last_ = false;
@@ -439,6 +447,10 @@ void Decoder::slice(uint32_t header) {
     }
     out_.end(out_.ctx, mb_, whole);
     if (!whole)
+        next_ = kLostPicture;
+    else if (next_ != kLostPicture)
+        next_ = mb_;
+    if (!whole || (mb_ == total && next_ != total))
         ++stats_.broken;
     else if (mb_ == total)
         ++stats_.pictures;

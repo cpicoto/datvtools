@@ -35,7 +35,8 @@ struct Output {
     /* First macroblock of a picture. False to skip it. */
     bool (*begin)(void* ctx, const Format& f);
     void (*block)(void* ctx, const Macroblock& mb);
-    /* The slice ended after the macroblock with this number, or was cut there. */
+    /* The slice ended after the macroblock with this number, or was cut there. Not the end of the
+     * picture unless that was the last one; Stats::pictures says whether all of it arrived. */
     void (*end)(void* ctx, uint32_t blocks, bool whole);
     void* ctx;
 };
@@ -71,6 +72,7 @@ class NalBytes {
 class Decoder {
    public:
     static constexpr uint32_t kStride = 32;
+    static constexpr uint32_t kLostPicture = 0xFFFFFFFF;
     static constexpr uint32_t kMaxWidth = 120;  // macroblocks: 1920 samples
 
     void init(Input* in, const Output& out);
@@ -137,7 +139,7 @@ class Decoder {
 
     /* SPS and PPS: the last ones seen */
     bool have_sps_, have_pps_, cabac_, transform8_, frame_only_, deblock_ctl_, redundant_, bottom_poc_,
-        delta_zero_, unsupported_;
+        delta_zero_, unsupported_, mbaff_;
     uint8_t profile_, frame_bits_, poc_type_, poc_bits_, pps_id_, sps_id_;
     int8_t qp_init_, qp_off_[2];
     uint16_t w_, h_;
@@ -146,6 +148,8 @@ class Decoder {
     bool sps_lists_;
 
     /* slice */
+    uint32_t next_;            // macroblock that continues the picture, kLostPicture if one is missing
+    uint32_t picture_id_[3];   // frame number, IDR number and order count of the picture
     uint32_t first_, mb_, mx_, my_;
     int qp_;
     bool dqp_last_, error_, left_ok_, top_ok_, right_ok_, corner_ok_;

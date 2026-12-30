@@ -78,7 +78,7 @@ does the same from samples as the radio gives them, at 2, 4 or 8 times the nativ
 
     test/h264.sh
 
-decodes 14 generated H.264 streams and compares every sample of every keyframe with FFmpeg's
+decodes 15 generated H.264 streams and compares every sample of every keyframe with FFmpeg's
 decoder. `test/picture.cpp` turns a transport stream into what the screen would show, and
 `bench/picture.sh <file.ts>` counts instructions a picture. I_PCM macroblocks have no test:
 x264 does not make them.

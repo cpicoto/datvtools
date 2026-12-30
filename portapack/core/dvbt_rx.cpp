@@ -186,7 +186,9 @@ void Receiver::restart() {
 }
 
 size_t Receiver::push(const Cplx* x, size_t n) {
-    const size_t room = kRing - (wr_ - rd_);
+    /* One place stays free: slip() may take the reader back by a sample it has given up. */
+    const uint32_t used = wr_ - rd_;
+    const size_t room = used < kRing - 1 ? kRing - 1 - used : 0;
     if (n > room) n = room;
     const uint32_t at = wr_;
     for (size_t i = 0; i < n; ++i) ring_[(at + i) & (kRing - 1)] = x[i];
