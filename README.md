@@ -96,7 +96,12 @@ The first tools are extracted from the Rust port of
 HiDesReceiver (`datvrepeater`, not a public repository), the software that
 runs the WW7ATS amateur television repeater. The DVB-T demodulator and the HackRF USB driver
 are Rust ports of code from [OnAir SDR](https://on-air.dev); the DVB-T2 receiver is a port of
-the WW7ATS DVB-T firmware's receiver and of OnAir's T2 library. See [NOTICE.md](NOTICE.md).
+the WW7ATS DVB-T firmware's receiver and of OnAir's T2 library.
+
+That firmware stands on [tezuka_fw](https://github.com/F5OEO/tezuka_fw) by Evariste Courjaud
+(F5OEO) and its contributors, on [Maia SDR](https://maia-sdr.org/) by Daniel Estévez (EA4GPZ),
+and on the initial DVB-T port to the LibreSDR by Wade Marshall (W7ITL). See
+[NOTICE.md](NOTICE.md) for all credits.
 
     Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
     OnAir contributors: https://github.com/adswill/OnAir-SDR/blob/main/CONTRIBUTORS.md
