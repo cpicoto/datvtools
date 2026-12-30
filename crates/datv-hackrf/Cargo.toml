@@ -1,0 +1,28 @@
+[package]
+name = "datv-hackrf"
+description = "HackRF One driver (pure Rust USB) and the HackRF DVB-T / DVB-T2 receiver (port of OnAir's HackRF driver)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+datv-atv = { workspace = true }
+datv-dvbt = { workspace = true }
+datv-dvbt2 = { workspace = true }
+nusb = "0.2.9"
+rustfft = "6.4"
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+clap = { workspace = true }
+ctrlc = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = { workspace = true }

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# datvtools: lets a normal user open an RTL-SDR without root. Only the two ids of sticks sold as
+# RTL-SDR; the rtl-sdr package has a rule for every television stick with this chip.
+# uaccess, plugdev and the number: see 60-datvtools-hackrf.rules.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2838", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2832", MODE="0660", GROUP="plugdev", TAG+="uaccess"

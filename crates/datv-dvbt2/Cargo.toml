@@ -1,0 +1,16 @@
+[package]
+name = "datv-dvbt2"
+description = "DVB-T2 (EN 302 755) receiver for the WW7ATS 2K signals: a Rust port of the tezuka_fw and OnAir SDR DVB-T2 code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+datv-dvbt = { workspace = true }
+rustfft = "6.4"
+
+[lints]
+workspace = true

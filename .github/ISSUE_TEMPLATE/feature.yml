@@ -1,0 +1,15 @@
+name: Feature or new hardware
+description: Something a program should do, or a receiver that should be supported
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you want to do
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware
+      description: For a new receiver, the exact model, and whether you can test with it

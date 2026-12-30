@@ -1,0 +1,5 @@
+# Pinned toolchain for datvtools. CI builds and tests on Windows, Linux and macOS.
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

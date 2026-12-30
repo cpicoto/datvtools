@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Forget the udev rules once they are removed.
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules >/dev/null 2>&1 || true
+    fi
+fi
+exit 0

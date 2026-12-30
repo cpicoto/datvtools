@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# datvtools: lets a normal user open a HackRF (One, Jawbreaker, rad1o) without root.
+# uaccess: the user logged in at the machine. plugdev: services and SSH sessions, for users
+# in that group. Same settings as the rule of the hackrf package, so the two can coexist.
+# Numbered below 73 so that uaccess takes effect.
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="6089", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="604b", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="cc15", MODE="0660", GROUP="plugdev", TAG+="uaccess"

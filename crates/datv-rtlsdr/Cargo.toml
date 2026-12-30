@@ -1,0 +1,24 @@
+[package]
+name = "datv-rtlsdr"
+description = "RTL-SDR driver (pure Rust USB, port of librtlsdr) and its DVB-T / DVB-T2 receiver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+datv-hackrf = { workspace = true }
+nusb = "0.2.9"
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+datv-dvbt = { workspace = true }
+datv-dvbt2 = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

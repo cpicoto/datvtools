@@ -1,0 +1,27 @@
+[package]
+name = "datv-board"
+description = "LibreSDR/PlutoSky board receive path: /stream.ts or UDP/RTP ingest, lock and service name, UDP re-serve, board status"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+datv-ts = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+axum = { workspace = true }
+bytes = { workspace = true }
+socket2 = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

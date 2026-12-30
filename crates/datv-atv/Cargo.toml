@@ -1,0 +1,15 @@
+[package]
+name = "datv-atv"
+description = "Analogue FM-ATV receiver: FM demodulator, NTSC / PAL decoder and an MPEG-2 transport stream of the result"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+datv-ts = { workspace = true }
+
+[lints]
+workspace = true

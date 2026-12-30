@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: release
+
+# A tag vX.Y.Z builds every program for Windows, Linux and macOS and publishes a GitHub
+# release. Run it by hand (workflow_dispatch), or change this file or packaging/ in a pull
+# request, to build the same packages without publishing anything. See docs/RELEASING.md.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "packaging/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # The programs to ship, space separated. Add each new receiver here.
+  BINS: datv-hackrf-rx datv-rtlsdr-rx datv-pluto-rx
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          test -n "$version" || { echo "::error::no workspace version in Cargo.toml"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Licence texts of the third-party code in the programs
+        run: python3 packaging/licenses/collect.py third-party-licenses $BINS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-licenses
+          path: third-party-licenses/
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, run: true }
+          - { target: aarch64-pc-windows-msvc, os: windows-latest, run: false }
+          # The oldest hosted Ubuntu, so the binaries run on older glibc too.
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, run: true }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, run: true }
+          - { target: aarch64-apple-darwin, os: macos-latest, run: true }
+          - { target: x86_64-apple-darwin, os: macos-latest, run: false }
+    env:
+      PACKAGE: datvtools-${{ needs.version.outputs.version }}-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: third-party-licenses
+          path: third-party-licenses
+      - name: Build
+        shell: bash
+        run: |
+          for bin in $BINS; do
+            cargo build --release --locked --target ${{ matrix.target }} -p "$bin"
+          done
+      - name: Package
+        shell: bash
+        run: |
+          mkdir "$PACKAGE"
+          ext=""
+          case "${{ matrix.target }}" in *windows*) ext=".exe" ;; esac
+          for bin in $BINS; do
+            cp "target/${{ matrix.target }}/release/$bin$ext" "$PACKAGE/"
+          done
+          # GPL section 7(b): the additional terms and the notices travel with the binaries.
+          cp LICENSE NOTICE.md README.md CHANGELOG.md "$PACKAGE/"
+          cp crates/datv-dvbt/ADDITIONAL-TERMS.md crates/datv-dvbt/OnAir-CONTRIBUTORS.md "$PACKAGE/"
+          cp -r third-party-licenses "$PACKAGE/"
+          mkdir "$PACKAGE/docs"
+          cp docs/USB-DRIVERS.md docs/RENDERERS.md "$PACKAGE/docs/"
+      - name: Check the packaged programs start and show the attribution
+        if: matrix.run
+        shell: bash
+        run: |
+          ext=""
+          case "${{ matrix.target }}" in *windows*) ext=".exe" ;; esac
+          for bin in $BINS; do
+            out=$("$PACKAGE/$bin$ext" --version)
+            echo "$out"
+            echo "$out" | grep -q "${{ needs.version.outputs.version }}"
+            echo "$out" | grep -q "OnAir by Kristijonas Adomaitis"
+            echo "$out" | grep -q "OnAir contributors: https://github.com/adswill/OnAir-SDR"
+          done
+      - name: Archive
+        shell: bash
+        run: |
+          case "${{ matrix.target }}" in
+            *windows*) 7z a "$PACKAGE.zip" "$PACKAGE" > /dev/null ;;
+            *) tar -czf "$PACKAGE.tar.gz" "$PACKAGE" ;;
+          esac
+      - name: Debian package
+        if: contains(matrix.target, 'linux')
+        shell: bash
+        run: |
+          deb=$(packaging/deb/build.sh "${{ needs.version.outputs.version }}" ${{ matrix.target }} $BINS)
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb"
+          echo "DEB=$deb" >> "$GITHUB_ENV"
+      - name: Check the Debian package installs, runs and removes in a clean system
+        if: contains(matrix.target, 'linux')
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD:/w:ro" -e BINS="$BINS" ubuntu:22.04 sh -euxc '
+            # the image is minimized: dpkg leaves out /usr/share/doc, which is checked here
+            rm -f /etc/dpkg/dpkg.cfg.d/excludes
+            dpkg -i "/w/$0"
+            for bin in $BINS; do
+              "$bin" --version | grep -q "OnAir by Kristijonas Adomaitis"
+            done
+            for f in copyright NOTICE.md ADDITIONAL-TERMS.md OnAir-CONTRIBUTORS.md CHANGELOG.md \
+                third-party-licenses/crates.txt third-party-licenses/rust-standard-library.html; do
+              test -f "/usr/share/doc/datvtools/$f"
+            done
+            test -f /usr/lib/udev/rules.d/60-datvtools-hackrf.rules
+            test -f /usr/lib/udev/rules.d/60-datvtools-rtlsdr.rules
+            dpkg --purge datvtools
+            for bin in $BINS; do test ! -e "/usr/bin/$bin"; done
+          ' "$DEB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE }}
+          path: |
+            ${{ env.PACKAGE }}.zip
+            ${{ env.PACKAGE }}.tar.gz
+            datvtools_*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish
+    if: github.ref_type == 'tag'
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: datvtools-*
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum datvtools-* datvtools_*.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Release notes (this version's section of CHANGELOG.md)
+        run: |
+          awk -v v="${{ needs.version.outputs.version }}" '
+            /^## / { on = index($0, "## " v) == 1 }
+            on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "::error::CHANGELOG.md has no section for this version"; exit 1; }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "datvtools ${{ needs.version.outputs.version }}" \
+            --notes-file notes.md \
+            --verify-tag

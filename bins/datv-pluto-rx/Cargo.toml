@@ -1,0 +1,28 @@
+[package]
+name = "datv-pluto-rx"
+description = "Pluto+ DVB-T / DVB-T2 receiver: tunes the radio and writes an MPEG transport stream"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# Links ports of OnAir SDR (GPL-3.0-or-later with the attribution terms of ADDITIONAL-TERMS.md):
+# --version and --help must show both OnAir attribution lines.
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+datv-hackrf = { workspace = true }
+datv-pluto = { workspace = true }
+datv-rx-cli = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+anyhow = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+datv-dvbt = { workspace = true }
+datv-dvbt2 = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

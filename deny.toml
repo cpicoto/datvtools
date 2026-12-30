@@ -1,0 +1,32 @@
+# cargo-deny configuration for datvtools
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+# also of crates that other crates bring in
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+
+[licenses]
+version = 2
+# Only what the dependencies in Cargo.lock need. Anything added here must be compatible with
+# GPL-3.0-or-later.
+allow = [
+  "MIT", "Apache-2.0", "Unicode-3.0",
+  # matchit (axum's router, for datv-sdr-rx's status endpoint) is MIT AND BSD-3-Clause
+  "BSD-3-Clause",
+  # the workspace itself (datv-dvbt is a port of GPL-3.0-or-later OnAir SDR code)
+  "GPL-3.0-or-later",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,0 +1,37 @@
+name: Bug report
+description: A program does something wrong
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Program and version
+      description: The first line of `--version`, for example `datv-hackrf-rx 0.1.0`
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and hardware
+      description: For example Windows 11 x64, HackRF One
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command line
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: Paste the program's output. Add `--json` output if you can. Remove anything private first.
+    validations:
+      required: true
+  - type: textarea
+    id: signal
+    attributes:
+      label: Signal
+      description: Standard (DVB-T or DVB-T2), frequency, bandwidth, and whether another receiver locks on it. A short recording made with `--record` helps a lot.

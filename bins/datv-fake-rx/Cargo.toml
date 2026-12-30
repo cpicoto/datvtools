@@ -1,0 +1,19 @@
+[package]
+name = "datv-fake-rx"
+description = "A fake receiver for tests: takes the receivers' flags, describes itself and prints generated status lines; no radio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+datv-rx-cli = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+anyhow = { workspace = true }
+ctrlc = { workspace = true }
+
+[lints]
+workspace = true

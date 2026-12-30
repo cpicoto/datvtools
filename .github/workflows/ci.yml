@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  check:
+    name: ${{ matrix.name }} (fmt, clippy, test, deny)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest }
+          - { name: linux, os: ubuntu-latest }
+          - { name: macos, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Every source file has an SPDX line
+        shell: bash
+        run: |
+          missing=$(git ls-files '*.rs' '*.sh' 'packaging/**' '.github/workflows/*.yml' \
+            | xargs grep -L -E '^(//|#) SPDX-License-Identifier: ' || true)
+          if [ -n "$missing" ]; then
+            echo "::error::no SPDX-License-Identifier line in:"
+            echo "$missing"
+            exit 1
+          fi
+      - uses: Swatinem/rust-cache@v2
+      - name: Every crate in the released programs has a licence text
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          bins=$(sed -n 's/^  BINS: //p' .github/workflows/release.yml)
+          python3 packaging/licenses/collect.py "$RUNNER_TEMP/licenses" $bins
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked --no-fail-fast
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check advisories bans licenses sources

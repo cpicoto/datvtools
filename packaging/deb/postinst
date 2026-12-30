@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Apply the udev rules now, so a radio that is already plugged in can be opened.
+# Nothing to do where udev is not running (a container, a chroot).
+set -e
+if [ "$1" = configure ] && command -v udevadm >/dev/null 2>&1; then
+    # trigger only where udev answered: in a chroot the trigger would reach the host's devices
+    if udevadm control --reload-rules >/dev/null 2>&1; then
+        for vendor in 1d50 0bda; do
+            udevadm trigger --subsystem-match=usb --attr-match=idVendor=$vendor >/dev/null 2>&1 || true
+        done
+    fi
+fi
+exit 0

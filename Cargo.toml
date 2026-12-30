@@ -1,0 +1,90 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/datv-ts",
+    "crates/datv-dvbt",
+    "crates/datv-dvbt2",
+    "crates/datv-atv",
+    "crates/datv-hackrf",
+    "crates/datv-rtlsdr",
+    "crates/datv-pluto",
+    "crates/datv-board",
+    "crates/datv-rx-cli",
+    "bins/datv-hackrf-rx",
+    "bins/datv-rtlsdr-rx",
+    "bins/datv-pluto-rx",
+    "bins/datv-fake-rx",
+    "bins/datv-sdr-rx",
+]
+
+[workspace.package]
+version = "0.5.2"
+edition = "2021"
+rust-version = "1.97"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/cpicoto/datvtools"
+publish = false
+
+[workspace.dependencies]
+# internal
+datv-ts = { path = "crates/datv-ts" }
+datv-board = { path = "crates/datv-board" }
+datv-dvbt = { path = "crates/datv-dvbt" }
+datv-dvbt2 = { path = "crates/datv-dvbt2" }
+datv-atv = { path = "crates/datv-atv" }
+datv-hackrf = { path = "crates/datv-hackrf" }
+datv-rtlsdr = { path = "crates/datv-rtlsdr" }
+datv-pluto = { path = "crates/datv-pluto" }
+datv-rx-cli = { path = "crates/datv-rx-cli" }
+# external
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+clap = { version = "4", features = ["derive"] }
+tempfile = "3"
+ctrlc = { version = "3.5", features = ["termination"] }
+tokio = { version = "1", features = ["full"] }
+# The boards speak plain HTTP: no TLS backend.
+reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+bytes = "1"
+socket2 = { version = "0.6", features = ["all"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+await_holding_lock = "deny"
+
+[profile.release]
+lto = "thin"
+debug = 1
+panic = "unwind"
+codegen-units = 4
+
+[profile.dev]
+panic = "unwind"
+
+# The demodulators are far too slow unoptimised (debug builds and `cargo test`).
+[profile.dev.package.datv-dvbt]
+opt-level = 3
+[profile.dev.package.datv-dvbt2]
+opt-level = 3
+[profile.dev.package.datv-atv]
+opt-level = 3
+[profile.dev.package.datv-hackrf]
+opt-level = 3
+[profile.dev.package.datv-rtlsdr]
+opt-level = 3
+[profile.dev.package.datv-pluto]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3

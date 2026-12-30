@@ -1,0 +1,15 @@
+[package]
+name = "datv-ts"
+description = "MPEG-TS parser: lock detection and SDT service name (port of LibreSDR/TsStreamMonitor.cs)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true
