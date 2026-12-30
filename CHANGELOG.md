@@ -3,6 +3,14 @@
 Each release has a section here; the release workflow publishes that section as the release
 notes. Newest first.
 
+## Unreleased
+
+**PortaPack** (source only, not in the packages)
+
+- [portapack/](portapack/README.md): a DVB-T receiver for the HackRF Pro with a PortaPack, with
+  no PC, as an app for the Mayhem firmware. 32 to 333 kHz channels, signal quality, H.264
+  keyframes as still pictures, recording to the SD card. Not tried on a radio yet.
+
 ## 0.5.2
 
 The packages now carry the licence texts of the third-party code in the programs, in
