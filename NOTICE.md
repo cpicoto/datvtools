@@ -32,6 +32,27 @@ code they cover (`ADDITIONAL-TERMS.md` in the crate) and apply to these programs
 anything derived from them. Every program that links OnAir-derived code shows both attribution
 lines above in `--version` and `--help`.
 
+## tezuka_fw and the WW7ATS DVB-T firmware
+
+The firmware that the DVB-T2 receiver is ported from, and that `datv-sdr-rx` receives from, is
+the work of many people. Thanks to:
+
+- **Evariste Courjaud (F5OEO)**, author of [tezuka_fw](https://github.com/F5OEO/tezuka_fw), the
+  firmware for PlutoSDR, LibreSDR and other Zynq boards (GPL-3.0), and its contributors: xwings,
+  gretel, Tom Hensel, Mario Behn, Alexander Voronov, Dawid SQ6EMM, DO2THX, Leonardo, pa3gsb,
+  sv1eia, F4HSL-Yves, Vasyl Samoilov, Wouter van Gulik, Johan and dead9ixels.
+- **Daniel Estévez (EA4GPZ)** and the contributors of [Maia SDR](https://maia-sdr.org/), the FPGA
+  project and web server that tezuka_fw includes and that the DVB-T cores are added to.
+- **Wade Marshall (W7ITL, [ne0phaze](https://github.com/ne0phaze/tezuka_fw))**, for the initial
+  port of DVB-T to the LibreSDR: the FPGA receiver and transmitter cores, the programs on the
+  board and its web pages, on which the DVB-T2 work of the firmware is built.
+- Gwenhael Goavec-Merou, LamaBleu and hz12opensource/libresdr, whom tezuka_fw credits for
+  inspiration and help.
+
+The firmware lists its own credits in full in
+[app/dvbt/CREDITS.md](https://github.com/cpicoto/tezuka_fw/blob/main/app/dvbt/CREDITS.md). No code
+of Maia SDR is in datvtools.
+
 ## librtlsdr
 
 The RTL-SDR driver (`crates/datv-rtlsdr`, `device.rs` and `r82xx.rs`) is a Rust port of code from

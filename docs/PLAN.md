@@ -171,7 +171,7 @@ over the network, which its USB port also provides, and not over libiio's own US
 
 ### Phase 6: public release
 
-Released as 0.5.2, the first public version.
+Released as 0.5.3, the first public version.
 
 ## Testing
 

@@ -3,6 +3,13 @@
 Each release has a section here; the release workflow publishes that section as the release
 notes. Newest first.
 
+## 0.5.3
+
+`NOTICE.md` and the README credit the authors of the firmware that the DVB-T2 receiver comes from:
+Evariste Courjaud (F5OEO) and the other tezuka_fw contributors, Daniel Estévez (EA4GPZ) for Maia SDR,
+and Wade Marshall (W7ITL) for the initial DVB-T port to the LibreSDR. The programs are the same as in
+0.5.2.
+
 ## 0.5.2
 
 The packages now carry the licence texts of the third-party code in the programs, in
