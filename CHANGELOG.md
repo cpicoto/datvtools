@@ -3,6 +3,23 @@
 Each release has a section here; the release workflow publishes that section as the release
 notes. Newest first.
 
+## Unreleased
+
+- **DVB-T2: weaker signals decode.** The LDPC decoder now uses exact check nodes (sum-product instead of normalised
+  min-sum), the demapper exact soft bits instead of the max-log ones, and the channel estimate from the P2 pilots is
+  smoothed over the carriers, by as much as the echoes on the channel allow. With generated signals this takes about
+  1.4 dB less for 256-QAM 1/2 and 0.4 dB less for 64-QAM 5/6 and 256-QAM 5/6. The SNR in the status reads up to
+  0.5 dB higher, because the channel estimate has less error of its own.
+- A DVB-T2 echo that comes 330 samples late at guard interval 1/4 no longer breaks 64-QAM 2/3.
+
+**Hardware checks** (docs/TESTING.md): HackRF Pro, Windows 11 x64, DVB-T2 at 437.75 MHz from a board with the tezuka
+firmware, old and new receiver a few seconds each on the same transmission near the limit. 2 MHz 256-QAM 1/2: 1770 good
+and 2712 bad packets before, 6470 and 0 now; 1 dB weaker, 45 and 2952 before, 3339 and 440 now. 2 MHz 64-QAM 5/6: 7126 and
+5960 before, 13264 and 1288 now. 256-QAM 5/6 at 26 dB: 137,854 packets, none lost. These were made with a trial build,
+before the smoothing adapted to the echoes; this version then received 256-QAM 5/6 at 62.5 kHz, 1 MHz and 2 MHz for 2.5 to
+5 s at a time without a loss. **Not tested with a radio:** RTL-SDR and Pluto+ with this decoder, channels under 1 MHz near the limit,
+Linux and macOS.
+
 ## 0.5.3
 
 `NOTICE.md` and the README credit the authors of the firmware that the DVB-T2 receiver comes from:
