@@ -221,8 +221,8 @@ A second Ctrl+C at least 5 s after the first ends the program at once with exit 
 | `--describe` | Print one JSON document describing the receiver and its flags, and exit 0 (see below). |
 | `--version`, `--help` | As usual. A receiver that links OnAir-derived code prints both OnAir attribution lines in both; a test enforces it. |
 
-Today: `--list` has a JSON form only in `datv-rtlsdr-rx` and `datv-pluto-rx`, which looks for one radio,
-at `--host`. `--describe` exists in `datv-hackrf-rx`, `datv-rtlsdr-rx`, `datv-pluto-rx` and `datv-fake-rx`, and arrives in `datv-sdr-rx` with its JSON status lines.
+Today: `--list` has a JSON form in `datv-hackrf-rx`, `datv-rtlsdr-rx`, `datv-fake-rx` and `datv-pluto-rx`,
+which looks for one radio, at `--host`. `--describe` exists in `datv-hackrf-rx`, `datv-rtlsdr-rx`, `datv-pluto-rx` and `datv-fake-rx`, and arrives in `datv-sdr-rx` with its JSON status lines.
 
 ## Exit codes
 

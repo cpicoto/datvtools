@@ -40,6 +40,9 @@ share one command-line shape and one output contract:
 `datv-fake-rx` takes the HackRF receiver's flags and prints generated status, with no
 radio, for testing whatever drives the receivers. It is not shipped.
 
+A desktop application that starts and watches the receivers is in development in
+[apps/datv-gui](apps/datv-gui). It is not in releases yet.
+
 The receivers do not decode or display video. They stop at the transport stream on purpose,
 so the picture can go to any player, recorder or streaming chain. (Analogue television has no
 transport stream on the air; there the receiver makes one.)

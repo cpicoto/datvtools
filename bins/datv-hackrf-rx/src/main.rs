@@ -234,7 +234,13 @@ fn main() -> anyhow::Result<()> {
     }
     if a.list {
         for d in datv_hackrf::list()? {
-            println!("{} (pid {:04x}, {})", d.serial, d.product_id, d.bus);
+            if a.json {
+                let (serial, bus, pid) = (d.serial, d.bus, d.product_id);
+                let radio = serde_json::json!({"serial": serial, "name": "HackRF", "bus": bus, "product_id": pid});
+                println!("{radio}");
+            } else {
+                println!("{} (pid {:04x}, {})", d.serial, d.product_id, d.bus);
+            }
         }
         return Ok(());
     }

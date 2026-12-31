@@ -3,6 +3,13 @@
 Each release has a section here; the release workflow publishes that section as the release
 notes. Newest first.
 
+## Unreleased
+
+- `datv-hackrf-rx --list --json` prints one JSON object per HackRF, as the other receivers do. Without
+  `--json` the list is as before.
+- In development, not in the packages: a desktop application that starts the receivers and shows their
+  state and messages (`apps/datv-gui`).
+
 ## 0.5.3
 
 `NOTICE.md` and the README credit the authors of the firmware that the DVB-T2 receiver comes from:

@@ -4,7 +4,8 @@ A desktop application that starts the datvtools receivers, controls their parame
 shows what they report in separate windows, starting with a spectrum analyzer of what the
 receiver is hearing. Built with Tauri, for Windows, Linux and macOS.
 
-Written 2026-12-19. Nothing here is built yet. This plan sits on top of
+Written 2026-12-19. Built so far: G0, except for `datv-sdr-rx`, and G1, in
+[apps/datv-gui](../apps/datv-gui) and `crates/datv-supervisor`. This plan sits on top of
 [PLAN.md](PLAN.md); read that first.
 
 ## What the GUI is, and is not
@@ -37,8 +38,6 @@ Checked in the code on `main`:
 
 Not there yet, and needed:
 
-- **A tool cannot describe itself.** There is no machine-readable list of a tool's
-  parameters, ranges and defaults. The GUI needs one to be generic (see below).
 - **Parameters cannot change while a receiver runs.** Changing the frequency or a gain today
   means stopping and restarting the tool.
 - **Only one tool emits a spectrum.** `datv-sdr-rx` (not yet imported) reads a transport
@@ -66,7 +65,7 @@ Not there yet, and needed:
 
 - **Supervisor.** Starts each receiver with `--json --stdin-watch`, keeps its standard input
   open, reads status lines from standard output and log text from standard error, and
-  restarts or reports when a tool exits. Several receivers can run at once.
+  reports how a tool ended; the user starts it again. Several receivers can run at once.
 - **Status fan-out.** Parses each status line once and forwards it to every window that
   subscribed. Spectrum data goes over a Tauri channel as binary, not as JSON text, so a fast
   update rate does not cost the front end a parse per frame.
@@ -155,8 +154,9 @@ shows the OnAir attribution lines and the packages carry `NOTICE.md` and
   against it, so no test needs a radio and the GUI can be developed without one.
 - Back end: unit tests for the supervisor (start, stop, crash, restart, a tool that hangs)
   against the fake receiver.
-- Front end: component tests, and Playwright against the built application on Windows, Linux
-  and macOS.
+- Front end: component tests on the three systems, and on Linux the built application driven
+  through WebKit's WebDriver (`apps/datv-gui/e2e`). Playwright cannot drive the web views Tauri
+  uses on Linux and macOS.
 - By hand before a release: each window against a real HackRF, recorded in the changelog.
 
 ## Phases
