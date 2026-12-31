@@ -342,13 +342,17 @@ impl Shared {
         });
         let (me, stderr) = (self.clone(), child.stderr.take());
         let err = std::thread::spawn(move || {
-            // the last messages say why it failed
+            // the last messages say why it failed, except for a backtrace, which can be long
             let mut last: VecDeque<String> = VecDeque::new();
+            let mut backtrace = false;
             each_line(stderr, |line| {
-                if last.len() == 20 {
-                    last.pop_front();
+                backtrace |= crate::tools::starts_backtrace(&line);
+                if !backtrace {
+                    if last.len() == 20 {
+                        last.pop_front();
+                    }
+                    last.push_back(line.clone());
                 }
-                last.push_back(line.clone());
                 me.log(id, Source::Message, line);
             });
             last

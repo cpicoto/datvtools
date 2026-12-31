@@ -185,17 +185,27 @@ fn run(program: &Path, args: &[String], limit: Duration) -> Result<String, Strin
     Err(reason(err.lines(), status.code()).unwrap_or_else(|| status.to_string()))
 }
 
+/// Whether a message is the heading of a backtrace, as `RUST_BACKTRACE` asks for.
+pub(crate) fn starts_backtrace(line: &str) -> bool {
+    line.trim().eq_ignore_ascii_case("stack backtrace:")
+}
+
 /// Why a receiver failed, from its messages: the last one, or for a bad command line (exit code
 /// 2), where advice follows it, the one that says what is wrong.
 pub(crate) fn reason<'a>(
-    messages: impl DoubleEndedIterator<Item = &'a str> + Clone,
+    messages: impl Iterator<Item = &'a str> + Clone,
     code: Option<i32>,
 ) -> Option<String> {
-    let mut lines = messages.map(str::trim).filter(|l| !l.is_empty());
+    // the backtrace of a failure is advice too, as is how to get one
+    let end = messages.clone().position(starts_backtrace);
+    let lines = messages
+        .take(end.unwrap_or(usize::MAX))
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("note: "));
     let usage = (code == Some(2))
-        .then(|| lines.clone().rfind(|l| l.starts_with("error:")))
+        .then(|| lines.clone().filter(|l| l.starts_with("error:")).last())
         .flatten();
-    let line = usage.or_else(|| lines.next_back())?;
+    let line = usage.or_else(|| lines.last())?;
     let line = ["error: ", "Error: "]
         .iter()
         .find_map(|p| line.strip_prefix(p))
@@ -246,6 +256,17 @@ mod tests {
         assert_eq!(
             reason(failed.lines(), Some(1)).as_deref(),
             Some("the radio was lost")
+        );
+        let traced = "Error: the radio was lost\n\nStack backtrace:\n   0: main\n   1: _start\n";
+        assert_eq!(
+            reason(traced.lines(), Some(1)).as_deref(),
+            Some("the radio was lost")
+        );
+        let panicked =
+            "thread 'main' panicked at a.rs:1:2:\nbroken\nnote: run with `RUST_BACKTRACE=1`\n";
+        assert_eq!(
+            reason(panicked.lines(), Some(101)).as_deref(),
+            Some("broken")
         );
         assert_eq!(reason("\n".lines(), Some(1)), None);
     }
