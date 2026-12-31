@@ -79,7 +79,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
-      - run: cargo deny --manifest-path src-tauri/Cargo.toml --locked check --config src-tauri/deny.toml advisories bans licenses sources
+      - run: cargo deny --manifest-path src-tauri/Cargo.toml --locked check advisories bans licenses sources
       - run: npx tauri build --debug --no-bundle
       - name: Use the built application with the fake receiver
         if: matrix.name == 'linux'
