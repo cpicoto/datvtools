@@ -741,7 +741,7 @@ pub struct AxisMap {
     im_bits: Vec<usize>,
     /// Points on the real and on the imaginary axis, by the label bits that move it.
     levels: (Vec<f32>, Vec<f32>),
-    /// The tables made so far, by noise step (at most 281 of them).
+    /// The tables made so far, by noise step ([`Q_MIN`] to [`Q_MAX`]).
     tables: Mutex<HashMap<i32, Arc<AxisLut>>>,
     range: f32,
     scale: f32,
@@ -852,6 +852,10 @@ impl AxisMap {
     }
 }
 
+/// Noise steps of [`AxisMap::table`].
+const Q_MIN: i32 = -80;
+const Q_MAX: i32 = 200;
+
 /// Tables of [`AxisMap::table`], one axis each.
 type AxisLut = (Vec<Vec<f32>>, Vec<Vec<f32>>);
 
@@ -869,8 +873,9 @@ pub fn qam_demap_block(f: &PlpFec, ax: &AxisMap, cells: &[C32], n0: &[f32], llr:
         (1.0, 0.0)
     };
     let (mut lr, mut li) = ([0f32; 8], [0f32; 8]);
-    // the tables of the noise step in use
-    let mut have: Option<(i32, Arc<AxisLut>)> = None;
+    // The tables fetched so far, by noise step. The step can change from cell to cell; asking
+    // for the shared ones each time would have the decoder threads wait for each other.
+    let mut have: [Option<Arc<AxisLut>>; (Q_MAX - Q_MIN + 1) as usize] = [const { None }; _];
     for s in 0..n {
         let (yi, yq, nv) = if f.rotation {
             let s1 = if s + 1 < n { s + 1 } else { 0 };
@@ -880,11 +885,8 @@ pub fn qam_demap_block(f: &PlpFec, ax: &AxisMap, cells: &[C32], n0: &[f32], llr:
             (cells[s].re, cells[s].im, n0[s])
         };
         let w = 1.0 / (2.0 * nv).max(1e-9);
-        let q = (40.0 * w.log10()).round().clamp(-80.0, 200.0) as i32;
-        let t = match &have {
-            Some((step, t)) if *step == q => t,
-            _ => &have.insert((q, ax.table(q))).1,
-        };
+        let q = (40.0 * w.log10()).round().clamp(Q_MIN as f32, Q_MAX as f32) as i32;
+        let t = have[(q - Q_MIN) as usize].get_or_insert_with(|| ax.table(q));
         ax.lut(&t.0, yi, w, &mut lr);
         ax.lut(&t.1, yq, w, &mut li);
         let o = &mut llr[s * m..(s + 1) * m];
