@@ -339,6 +339,37 @@ fn every_width_is_recognised() {
     }
 }
 
+/// Channels as strong on both sides, at the closest spacing there may be, do not hide the one on
+/// the frequency.
+#[test]
+fn neighbours_do_not_hide_one() {
+    let rate = scan_rate();
+    for bw in VERY_NARROW_MHZ {
+        for snr_db in [4.0, 25.0] {
+            for spacing in [1.2, 1.5] {
+                let ch = [
+                    dvbt(bw, 0.51, "A"),
+                    dvbt(bw, 0.52, "B"),
+                    dvbt(bw, 0.53, "C"),
+                ];
+                let step = spacing * bw * 1e6;
+                let parts = [
+                    part(&ch[0], -1.75e6, snr_db),
+                    part(&ch[1], -1.75e6 - step, snr_db),
+                    part(&ch[2], -1.75e6 + step, snr_db),
+                ];
+                for (with, _) in both(&capture(radio(rate), &parts, 0.51), rate, FREQ_MHZ - 1.75) {
+                    let on = with.iter().any(|s| {
+                        s.candidates[0].bandwidth_mhz == bw
+                            && (s.centre_mhz - FREQ_MHZ + 1.75).abs() < 0.03 * bw
+                    });
+                    assert!(on, "{bw} at {snr_db} dB, {spacing} widths apart: {with:?}");
+                }
+            }
+        }
+    }
+}
+
 /// Looking for the very narrow channels changes nothing about the others, also with echoes that
 /// cut notches into them, and finds none in noise and carriers.
 #[test]

@@ -74,9 +74,9 @@ struct Search {
     opening_hz: f64,
     smooth_hz: f64,
     widths_mhz: &'static [&'static [f64]],
-    /// Leaves out a block with others as strong on both sides: a wider signal that echoes cut into
-    /// pieces.
-    alone: bool,
+    /// Leaves out a block with a round top and others as strong on both sides: a piece of a wider
+    /// signal that an echo has cut up. (Neighbouring channels have flat tops.)
+    no_pieces: bool,
 }
 
 /// The channels of 62.5 kHz and more.
@@ -84,7 +84,7 @@ const USUAL: Search = Search {
     opening_hz: OPENING_HZ,
     smooth_hz: SMOOTH_HZ,
     widths_mhz: &[&NARROW_MHZ, &BANDWIDTHS_MHZ],
-    alone: false,
+    no_pieces: false,
 };
 /// The very narrow ones: the narrowest is 11.9 kHz wide. (Speech on SSB is narrower than the
 /// opening.)
@@ -92,7 +92,7 @@ const FINE: Search = Search {
     opening_hz: 4e3,
     smooth_hz: 600.0,
     widths_mhz: &[&VERY_NARROW_MHZ],
-    alone: true,
+    no_pieces: true,
 };
 /// The surroundings of the frequency looked at for those, each way: the widest, as far off as is
 /// accepted, with noise beside it.
@@ -475,7 +475,12 @@ fn detect_as(s: &Spectrum, usable_mhz: f64, search: &Search) -> Vec<Signal> {
         };
         let left = strongest(m.left - 1.2 * width, m.left - 0.15 * width);
         let right = strongest(m.right + 0.15 * width, m.right + 1.2 * width);
-        search.alone && left.min(right) > db(m.inside) - 3.0
+        let part = |a: f64, b: f64| {
+            let at = |f: f64| (m.left + f * width).round() as usize;
+            db(view.typical(at(a), at(b)))
+        };
+        let round = part(0.4, 0.6) - part(0.1, 0.2).max(part(0.8, 0.9)) > 0.5;
+        search.no_pieces && round && left.min(right) > db(m.inside) - 3.0
     };
     let mut out: Vec<Signal> = found
         .iter()
