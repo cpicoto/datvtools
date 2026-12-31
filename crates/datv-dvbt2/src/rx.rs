@@ -1098,8 +1098,6 @@ fn estimate_rotation(k: &[usize], h: &[C32], g: &[C32], prev: (f64, f64)) -> (f6
     r
 }
 
-/// Channel at every carrier from estimates at the carriers `k` (ascending): the linear phase is
-/// taken out, the rest interpolated linearly, the phase put back.
 /// The channel on every carrier from the P2 pilots (every third carrier): the least-squares
 /// estimate for echoes spread evenly over a range of delays, with a little for anything else.
 /// The narrowest range that explains the pilots is used, so a channel with short echoes, the
