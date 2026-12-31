@@ -5,7 +5,7 @@
 
     xvfb-run dbus-run-session python3 e2e/run.py <datv-gui> <datv-fake-rx>
 
-Needs WebKitWebDriver (Ubuntu: webkit2gtk-driver).
+Needs WebKitWebDriver (Ubuntu: webkitgtk-webdriver, before 26.04 webkit2gtk-driver).
 """
 
 import json
