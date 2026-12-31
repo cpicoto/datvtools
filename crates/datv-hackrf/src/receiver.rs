@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use datv_atv::{AtvMode, AtvReceiver, AtvSettings, Sound};
 use datv_dvbt::frontend::{decimation_for, FrontEnd};
 use datv_dvbt::params::{
-    carriers_k, exact_bw_mhz, narrow_channel, native_rate_hz, MODE_2K, MODE_8K,
+    carriers_k, exact_bw_mhz, narrow_channel, native_rate_hz, very_narrow_channel, MODE_2K, MODE_8K,
 };
 use datv_dvbt::{DvbtReceiver, RxStatus};
 use datv_dvbt2::frontend::T2FrontEnd;
@@ -46,34 +46,32 @@ pub(crate) fn is_1_7(bw: f64) -> bool {
     (bw - 1.7).abs() < 1e-9
 }
 
-/// The narrow channels of the tezuka firmware, 62.5 to 667 kHz (DVB-T or DVB-T2).
+/// The narrow channels of the tezuka firmware, 62.5 to 667 kHz (DVB-T or DVB-T2), and the very
+/// narrow ones.
 pub(crate) fn is_narrow(bw: f64) -> bool {
-    narrow_channel(bw).is_some()
+    narrow_channel(bw).is_some() || is_very_narrow(bw)
 }
 
-/// A bandwidth the receiver takes: 1 to 8 MHz, or a narrow channel.
+/// 12.5 to 50 kHz: only a HackRF takes them. Two radios can be farther apart than the demodulators
+/// follow in them, so the front end is moved to where the signal is seen.
+pub(crate) fn is_very_narrow(bw: f64) -> bool {
+    very_narrow_channel(bw).is_some()
+}
+
+/// A bandwidth every receiver takes: 1 to 8 MHz, or a narrow channel of 62.5 kHz or more.
 pub fn bandwidth_ok(bw: f64) -> bool {
-    (1.0..=8.0).contains(&bw) || is_narrow(bw)
+    (1.0..=8.0).contains(&bw) || narrow_channel(bw).is_some()
 }
 
-/// Default radio rate / native rate of a narrow channel: a power of two (times 3 for the 1/3 and
-/// 2/3 MHz channels, whose radio rate is only then a whole number of Hz over 7) that gives 8 Msps
-/// or more, so the front end is a cascade of half-band stages. 9.14 Msps for all of them.
+/// Default radio rate / native rate of a narrow channel. It gives 64/7 = 9.14 Msps for all of them,
+/// and is a power of two, or that times 3 or 5, so the front end is a cascade of half-band stages.
 fn narrow_decimation(bw: f64) -> usize {
-    let native = native_rate_hz(bw);
-    let thirds = exact_bw_mhz(bw) * 3.0;
-    let mut d = if (thirds - thirds.round()).abs() < 1e-9 {
-        3
-    } else {
-        1
-    };
-    while native * (d as f64) < 8e6 {
-        d *= 2;
-    }
-    d
+    (8.0 / exact_bw_mhz(bw)).round() as usize
 }
 
-use crate::auto::{AutoReceiver, Capture, DcBlock, FileInput, Input, RadioInput, Samples};
+use crate::auto::{
+    on_frequency, AutoReceiver, Capture, DcBlock, FileInput, Input, RadioInput, Samples,
+};
 use crate::detect::{Signal, SignalFinder};
 use crate::device::{board_name, filter_above, HackRf, HackRfError, RxStream, Tune};
 use crate::spectrum::{Spectrum, SpectrumAnalyzer};
@@ -85,7 +83,7 @@ pub struct HackRfSettings {
     /// Channel centre (MHz).
     pub frequency_mhz: f64,
     /// Channel bandwidth (MHz): 1 .. 8 (2 for the 435.25 MHz amateur channel), or a narrow
-    /// channel: 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667.
+    /// channel: 0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667.
     pub bandwidth_mhz: f64,
     /// LNA (IF) gain 0..40 dB.
     pub lna_db: u32,
@@ -291,9 +289,9 @@ impl HackRfSettings {
         if let Some((atv, mode)) = self.atv.as_ref().and_then(|a| Some((a, a.mode?))) {
             return self.atv_tune(atv, mode);
         }
-        if !bandwidth_ok(self.bandwidth_mhz) {
+        if !bandwidth_ok(self.bandwidth_mhz) && !is_very_narrow(self.bandwidth_mhz) {
             return Err(format!(
-                "bandwidth {} MHz is outside 1..8 and not a narrow channel (0.0625, 0.125, 0.25, 0.333, 0.5, 0.667)",
+                "bandwidth {} MHz is outside 1..8 and not a narrow channel (0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5, 0.667)",
                 self.bandwidth_mhz
             ));
         }
@@ -735,10 +733,21 @@ impl HackRfDvbt {
             let fe = Fe::for_radio(bw, settings.decimation(), radio_rate, offset);
             let demods = Demods::new(standard, bw, settings.low_priority, shared.tag);
             let usable = f64::from(tune.filter_hz) / 1e6;
-            (
-                Chain::dvb(fe, None, demods),
-                Some(SignalFinder::sparse(radio_rate, center_mhz, usable)),
-            )
+            let mut finder = SignalFinder::sparse(radio_rate, center_mhz, usable);
+            let mut chain = Chain::dvb(fe, None, demods);
+            if let (true, Chain::Dvb(d)) = (is_very_narrow(bw), &mut chain) {
+                finder = finder.near(settings.frequency_mhz);
+                d.follow = Some(Follow {
+                    frequency_mhz: settings.frequency_mhz,
+                    standard,
+                    decimation: settings.decimation(),
+                    radio_rate,
+                    offset_hz: offset,
+                    at_hz: 0.0,
+                    before: None,
+                });
+            }
+            (chain, Some(finder))
         };
         threads.push(
             std::thread::Builder::new()
@@ -1155,7 +1164,10 @@ fn dsp(
                 level.add_f32(&f32buf);
                 analyzer.feed_f32(&f32buf);
                 if let Some(f) = finder.as_mut() {
-                    signals = f.feed_f32(&f32buf).or(signals);
+                    if let Some(found) = f.feed_f32(&f32buf) {
+                        chain.follow(&found);
+                        signals = Some(found);
+                    }
                 }
                 chain.feed_f32(&mut f32buf, &mut pkts);
             } else {
@@ -1163,7 +1175,10 @@ fn dsp(
                 level.add_i8(&iq);
                 analyzer.feed_i8(&iq);
                 if let Some(f) = finder.as_mut() {
-                    signals = f.feed_i8(&iq).or(signals);
+                    if let Some(found) = f.feed_i8(&iq) {
+                        chain.follow(&found);
+                        signals = Some(found);
+                    }
                 }
                 chain.feed_i8(&iq, &mut f32buf, &mut pkts);
             }
@@ -1325,6 +1340,55 @@ struct DvbChain {
     dc: Option<DcBlock>,
     demods: Demods,
     nat: Vec<datv_dvbt::Complex32>,
+    /// For the very narrow channels.
+    follow: Option<Follow>,
+}
+
+/// Moves a front end to where the signal is.
+struct Follow {
+    frequency_mhz: f64,
+    standard: Standard,
+    decimation: usize,
+    radio_rate: f64,
+    offset_hz: f64,
+    /// Where it is now, from the frequency asked for.
+    at_hz: f64,
+    /// Where the signal was in the result before.
+    before: Option<f64>,
+}
+
+/// The demodulators lock within 8 % of the width; the front end is moved when the signal is
+/// farther from its middle than this share.
+const FOLLOW_SHARE: f64 = 0.04;
+
+impl DvbChain {
+    /// While nothing is locked: to the signal seen in two results in a row, when it is too far off
+    /// to lock.
+    fn follow(&mut self, found: &[Signal]) {
+        let Some(f) = self.follow.as_mut() else {
+            return;
+        };
+        let bw = exact_bw_mhz(self.demods.bw);
+        let near = FOLLOW_SHARE * bw * 1e6;
+        let seen = found
+            .iter()
+            .filter(|s| s.candidates.iter().any(|c| c.bandwidth_mhz == bw))
+            .filter(|s| on_frequency(s, f.frequency_mhz))
+            .map(|s| (s.centre_mhz - f.frequency_mhz) * 1e6)
+            .next();
+        let before = std::mem::replace(&mut f.before, seen);
+        let (Some(now), Some(before)) = (seen, before) else {
+            return;
+        };
+        if self.demods.locked() || (now - before).abs() > near || (now - f.at_hz).abs() <= near {
+            return;
+        }
+        tracing::info!("[{}] signal {now:.0} Hz off", self.demods.tag);
+        f.at_hz = now;
+        self.fe = Fe::for_radio(bw, f.decimation, f.radio_rate, f.offset_hz - now);
+        self.demods =
+            Demods::new(f.standard, self.demods.bw, self.demods.lp, self.demods.tag).centred(now);
+    }
 }
 
 impl Chain {
@@ -1334,7 +1398,15 @@ impl Chain {
             dc,
             demods,
             nat: Vec::new(),
+            follow: None,
         }))
+    }
+
+    /// The signals found in the radio's samples.
+    fn follow(&mut self, found: &[Signal]) {
+        if let Chain::Dvb(d) = self {
+            d.follow(found);
+        }
     }
 
     /// How long without packets the bit rate shown stays as it was.
@@ -1526,6 +1598,9 @@ pub(crate) struct Demods {
     since_lock: u64,
     /// [`release_after`] in samples.
     release_after: u64,
+    /// How far the middle of the samples is from the frequency asked for: part of the offset
+    /// reported.
+    centre_hz: f64,
 }
 
 impl Demods {
@@ -1549,7 +1624,14 @@ impl Demods {
             t2,
             since_lock: 0,
             release_after: release_after(datv_dvbt2::native_rate_hz(exact_bw_mhz(bw))),
+            centre_hz: 0.0,
         }
+    }
+
+    /// For samples whose middle is `hz` above the frequency asked for.
+    pub(crate) fn centred(mut self, hz: f64) -> Self {
+        self.centre_hz = hz;
+        self
     }
 
     fn t_locked(d: &DvbtReceiver) -> bool {
@@ -1572,7 +1654,7 @@ impl Demods {
         let t2 = self.t2.as_ref().filter(|d| Self::t2_locked(d));
         t2.map(|d| d.status().cfo_hz)
             .or(t.map(|d| d.status().cfo_hz))
-            .unwrap_or(0.0)
+            .map_or(0.0, |hz| hz + self.centre_hz)
     }
 
     /// A DVB-T signal in the 8K or 4K mode is there, locked or not.
@@ -1618,7 +1700,8 @@ impl Demods {
                     self.since_lock = 0;
                 } else if self.since_lock > self.release_after {
                     tracing::info!("[{}] lock lost: searching for DVB-T and DVB-T2", self.tag);
-                    *self = Self::new(Standard::Auto, self.bw, self.lp, self.tag);
+                    *self = Self::new(Standard::Auto, self.bw, self.lp, self.tag)
+                        .centred(self.centre_hz);
                 }
             }
         }
@@ -1642,7 +1725,8 @@ impl Demods {
             (Some(t), Some(t2)) => !(t.status().detect >= 1 && t2.status().state == 0),
         };
         if let (true, Some(d)) = (show_t2, self.t2.as_ref()) {
-            let st = d.status();
+            let mut st = d.status();
+            st.cfo_hz += self.centre_hz;
             s.standard = if searching {
                 "searching".into()
             } else {
@@ -1659,7 +1743,8 @@ impl Demods {
             s.reacquisitions = st.reacquisitions;
             s.dvbt2 = Some(st);
         } else if let Some(d) = self.t.as_ref() {
-            let st = d.status();
+            let mut st = d.status();
+            st.cfo_hz += self.centre_hz;
             s.standard = if searching {
                 "searching".into()
             } else {
@@ -1821,6 +1906,10 @@ mod tests {
             (0.333, 24),
             (0.5, 16),
             (0.667, 12),
+            (0.05, 160),
+            (0.03125, 256),
+            (0.025, 320),
+            (0.0125, 640),
         ] {
             let s = at(bw);
             assert_eq!(s.decimation(), d, "{bw}");

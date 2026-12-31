@@ -203,10 +203,23 @@ pub fn narrow_channel(bw_mhz: f64) -> Option<f64> {
         .find(|n| (bw_mhz - n).abs() < 0.00101)
 }
 
+/// Narrower still (MHz): 12.5, 25, 31.25 and 50 kHz, made in the same way. Apart from
+/// [`NARROW_MHZ`] because not every receiver takes them.
+pub const VERY_NARROW_MHZ: [f64; 4] = [0.0125, 0.025, 0.03125, 0.05];
+
+/// The very narrow channel a bandwidth names, within 0.5 kHz: 0.0313 is a name of 31.25 kHz, but
+/// 0.032, which old firmware sent, is not.
+pub fn very_narrow_channel(bw_mhz: f64) -> Option<f64> {
+    VERY_NARROW_MHZ
+        .iter()
+        .copied()
+        .find(|n| (bw_mhz - n).abs() < 0.000501)
+}
+
 /// The width the sample rate follows from: 1/3 and 2/3 MHz for the 333 and 667 kHz channels, the
 /// narrow width for the other narrow channels, otherwise `bw_mhz` itself.
 pub fn exact_bw_mhz(bw_mhz: f64) -> f64 {
-    match narrow_channel(bw_mhz) {
+    match narrow_channel(bw_mhz).or(very_narrow_channel(bw_mhz)) {
         Some(n) if (n - 0.333).abs() < 1e-9 => 1.0 / 3.0,
         Some(n) if (n - 0.667).abs() < 1e-9 => 2.0 / 3.0,
         Some(n) => n,
@@ -303,7 +316,17 @@ mod tests {
         assert_eq!(narrow_channel(2.0 / 3.0), Some(0.667));
         for old in [0.032, 0.064, 0.128, 0.256] {
             assert_eq!(narrow_channel(old), None);
+            assert_eq!(very_narrow_channel(old), None);
         }
+        for (bw, n) in VERY_NARROW_MHZ
+            .into_iter()
+            .zip([480.0, 240.0, 192.0, 120.0])
+        {
+            assert!((native_rate_hz(bw) - 48e6 / 7.0 / n).abs() < 1e-6, "{bw}");
+            assert_eq!(narrow_channel(bw), None);
+        }
+        assert_eq!(exact_bw_mhz(0.0313), 0.03125);
+        assert_eq!(very_narrow_channel(0.0625), None);
         assert_eq!(narrow_channel(1.0), None);
     }
 }

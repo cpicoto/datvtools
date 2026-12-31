@@ -3,6 +3,17 @@
 Each release has a section here; the release workflow publishes that section as the release
 notes. Newest first.
 
+## Unreleased
+
+- **datv-hackrf-rx receives channels of 12.5, 25, 31.25 and 50 kHz**, DVB-T and DVB-T2: `--bw 0.0125`, `0.025`,
+  `0.03125` or `0.05`, and `--auto` finds them. The signal may be up to 5 kHz off, more than the demodulators follow in so
+  narrow a channel: the receiver looks where it is and goes there. Lock takes seconds with DVB-T2 and up to half a minute with
+  DVB-T; docs/CLI.md has the limits. The other widths are found and decoded as before; while it scans, `--auto`
+  takes about twice the processor time for its spectra (17 % of one core instead of 8 % on the computer it was measured on). The RTL-SDR
+  and Pluto+ receivers do not take the new widths.
+
+**Not tested with a radio:** the new widths were received from generated signals only. No transmitter sent them when this was written.
+
 ## 0.5.4
 
 - **DVB-T2: weaker signals decode.** The LDPC decoder now uses a close approximation of sum-product instead of

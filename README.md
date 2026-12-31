@@ -30,7 +30,7 @@ share one command-line shape and one output contract:
 
 | Tool | Hardware | Who demodulates | State |
 | --- | --- | --- | --- |
-| `datv-hackrf-rx` | HackRF One, HackRF Pro | This program (DVB-T and DVB-T2, 1 to 8 MHz, and narrow channels of 62.5 to 667 kHz; analogue FM-ATV as the Icom IC-905 sends it, and AM-ATV) | Tested on Windows 11 with a HackRF Pro; not yet with a HackRF One, or with a radio on Linux or macOS. What was received is in the [changelog](CHANGELOG.md) |
+| `datv-hackrf-rx` | HackRF One, HackRF Pro | This program (DVB-T and DVB-T2, 1 to 8 MHz, and narrow channels of 12.5 to 667 kHz; analogue FM-ATV as the Icom IC-905 sends it, and AM-ATV) | Tested on Windows 11 with a HackRF Pro; not yet with a HackRF One, or with a radio on Linux or macOS. What was received is in the [changelog](CHANGELOG.md) |
 | `datv-sdr-rx` | LibreSDR, PlutoSky, Pluto+ running the WW7ATS DVB-T firmware | The board (the tool reads its TS and reports its status) | Imported ([bins/datv-sdr-rx](bins/datv-sdr-rx)); status over HTTP for now, not yet on the shared contract; not in releases yet; not yet tested with a board from this repository |
 | `datv-pluto-rx` | Pluto+ and ADALM-Pluto, with the I/Q daemon of their firmware on | This program, from I/Q read over the network (DVB-T and DVB-T2, 1 to 8 MHz, and narrow channels of 62.5 to 667 kHz; analogue FM-ATV and AM-ATV) | New ([bins/datv-pluto-rx](bins/datv-pluto-rx)) |
 | `datv-b210-rx` | Ettus USRP B210 | This program | Planned; the driver choice is open |
