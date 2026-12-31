@@ -5,11 +5,12 @@ notes. Newest first.
 
 ## Unreleased
 
-- **DVB-T2: weaker signals decode.** The LDPC decoder now uses exact check nodes (sum-product instead of normalised
-  min-sum), the demapper exact soft bits instead of the max-log ones, and the channel estimate from the P2 pilots is
-  smoothed over the carriers, by as much as the echoes on the channel allow. With generated signals this takes about
-  1.4 dB less for 256-QAM 1/2 and 0.4 dB less for 64-QAM 5/6 and 256-QAM 5/6. The SNR in the status reads up to
-  0.5 dB higher, because the channel estimate has less error of its own.
+- **DVB-T2: weaker signals decode.** The LDPC decoder now uses a close approximation of sum-product instead of
+  normalised min-sum, the demapper exact soft bits instead of the max-log ones, and the channel estimate from the P2
+  pilots is smoothed over the carriers, by as much as the echoes on the channel allow. With generated signals this takes
+  about 1.4 dB less for 256-QAM 1/2 and 0.4 dB less for 64-QAM 5/6 and 256-QAM 5/6. The SNR in the status reads up to
+  0.5 dB higher, because the channel estimate has less error of its own. With a good signal decoding takes 15 to 35 %
+  longer than in 0.5.3; near the limit it takes less time than before.
 - A DVB-T2 echo that comes 330 samples late at guard interval 1/4 no longer breaks 64-QAM 2/3.
 
 **Hardware checks** (docs/TESTING.md): HackRF Pro, Windows 11 x64, DVB-T2 at 437.75 MHz from a board with the tezuka
