@@ -23,7 +23,7 @@ use clap::error::ErrorKind;
 use clap::parser::ValueSource;
 use clap::{CommandFactory, FromArgMatches, Parser};
 use datv_hackrf::atv::{Sound, VIDEO_KBPS};
-use datv_hackrf::program::{stop_on_ctrl_c, stop_with_stdin, ts_sink, udp_output};
+use datv_hackrf::program::{stop_on_ctrl_c, stop_with_stdin, ts_sink, udp_output, voice_to_mp2};
 use datv_hackrf::{would_overwrite, IqFormat, Wanted};
 use datv_rtlsdr::r82xx::GAIN_DB;
 use datv_rtlsdr::receiver::{Source, AM_OFFSET_KHZ, FREQUENCY_MHZ};
@@ -35,7 +35,8 @@ const NOTICE: &str = concat!(
     "\nBased on OnAir by Kristijonas Adomaitis - https://on-air.dev",
     "\nOnAir contributors: https://github.com/adswill/OnAir-SDR/blob/main/CONTRIBUTORS.md",
     "\nDVB-T2 receiver ported from the WW7ATS DVB-T2 firmware (tezuka_fw, cpicoto) and OnAir's T2 library",
-    "\nRTL-SDR driver ported from librtlsdr by Steve Markgraf, Dimitri Stolnikov and contributors - https://osmocom.org/projects/rtl-sdr"
+    "\nRTL-SDR driver ported from librtlsdr by Steve Markgraf, Dimitri Stolnikov and contributors - https://osmocom.org/projects/rtl-sdr",
+    "\nCodec 2 decoder ported from Codec 2 by David Rowe and contributors (LGPL-2.1) - https://github.com/drowe67/codec2"
 );
 
 #[derive(Parser, Debug)]
@@ -100,6 +101,10 @@ struct Args {
     /// Send the transport stream as UDP datagrams (7 packets each) to this address.
     #[arg(long)]
     udp: Option<SocketAddr>,
+    /// Decode Codec 2 voice in the transport stream and send it as MP2 sound in its place, for
+    /// players, as none knows Codec 2. Without this the stream stays as received.
+    #[arg(long)]
+    codec2: bool,
     /// Stop after this many seconds (0 = run until Ctrl+C).
     #[arg(long, default_value_t = 0.0)]
     seconds: f64,
@@ -281,7 +286,10 @@ fn run(a: &Args) -> anyhow::Result<()> {
     check_outputs()?; // again: two names of a new file only meet once it exists
     let udp = a.udp.map(udp_output).transpose()?;
     let ts_failed = Arc::new(OnceLock::new());
-    let sink = ts_sink(file, udp, ts_failed.clone());
+    let mut sink = ts_sink(file, udp, ts_failed.clone());
+    if a.codec2 {
+        sink = voice_to_mp2(sink);
+    }
     // set by Ctrl+C or when the parent program is gone; before the radio (and its antenna
     // power) is turned on, so that no Ctrl+C can miss the clean stop
     let stop = Arc::new(AtomicBool::new(false));

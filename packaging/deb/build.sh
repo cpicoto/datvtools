@@ -37,6 +37,7 @@ doc="$root/usr/share/doc/datvtools"
 install -m 644 LICENSE "$doc/copyright"
 install -m 644 NOTICE.md README.md CHANGELOG.md "$doc/"
 install -m 644 crates/datv-dvbt/ADDITIONAL-TERMS.md crates/datv-dvbt/OnAir-CONTRIBUTORS.md "$doc/"
+install -m 644 crates/datv-codec2/LICENSE-LGPL-2.1 "$doc/"
 install -m 644 docs/USB-DRIVERS.md docs/RENDERERS.md "$doc/"
 mkdir "$doc/third-party-licenses"
 install -m 644 third-party-licenses/crates.txt third-party-licenses/rust-standard-library.html \

@@ -51,6 +51,19 @@ pub fn ts_sink<W: Write + Send + 'static>(
     })
 }
 
+/// Before `sink`: turns Codec 2 voice into MP2 sound (`--codec2`).
+pub fn voice_to_mp2(mut sink: TsSink) -> TsSink {
+    let mut voice = datv_codec2::VoiceToMp2::new();
+    let mut out = Vec::new();
+    Box::new(move |pkts: &[u8]| {
+        out.clear();
+        voice.process(pkts, &mut out);
+        if !out.is_empty() {
+            sink(&out);
+        }
+    })
+}
+
 /// A socket that sends to `addr`.
 pub fn udp_output(addr: SocketAddr) -> std::io::Result<UdpSocket> {
     let any = if addr.is_ipv4() {

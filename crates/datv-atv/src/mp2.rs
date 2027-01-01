@@ -66,7 +66,8 @@ fn sample_bits(n: u32) -> u32 {
     }
 }
 
-pub(crate) struct Mp2Encoder {
+/// One channel at 48 kHz in, frames of 24 ms out.
+pub struct Mp2Encoder {
     /// The prototype filter, and the last 512 samples, newest first.
     filter: Vec<f64>,
     past: Vec<f64>,
@@ -74,8 +75,14 @@ pub(crate) struct Mp2Encoder {
     waiting: Vec<f32>,
 }
 
+impl Default for Mp2Encoder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Mp2Encoder {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         let filter = (0..512usize)
             .map(|i| {
                 // the table changes its sign every other 64 values
@@ -103,19 +110,18 @@ impl Mp2Encoder {
     }
 
     /// Forgets the samples that wait for a full frame.
-    pub(crate) fn restart(&mut self) {
+    pub fn restart(&mut self) {
         self.waiting.clear();
         self.past.fill(0.0);
     }
 
     /// Samples waiting for a full frame.
-    #[cfg(test)]
-    fn waiting(&self) -> usize {
+    pub fn waiting(&self) -> usize {
         self.waiting.len()
     }
 
     /// Takes samples (1.0 = full scale), appends the finished frames to `out`.
-    pub(crate) fn feed(&mut self, x: &[f32], out: &mut Vec<Vec<u8>>) {
+    pub fn feed(&mut self, x: &[f32], out: &mut Vec<Vec<u8>>) {
         self.waiting.extend_from_slice(x);
         while self.waiting.len() >= FRAME {
             let frame: Vec<f32> = self.waiting.drain(..FRAME).collect();

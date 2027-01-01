@@ -207,8 +207,26 @@ status.
 | --- | --- | --- |
 | `--udp` | `ip:port` | Send the TS as UDP datagrams of up to 7 packets (1316 bytes), fewer when fewer are ready. A receiver that forwards datagrams it received (`datv-sdr-rx` with a UDP input) sends them as they came, RTP header included. Repeatable. Send errors are not failures (nobody listening yet is normal). |
 | `--ts-out` | path | Write the TS to a file (created or truncated). A failed write ends the receiver with exit code 1. Refused if it names an input file or another output. |
+| `--codec2` | | Decode Codec 2 voice and put MP2 sound in its place (see below). Off by default: the TS goes out as received. `datv-hackrf-rx`, `datv-rtlsdr-rx` and `datv-pluto-rx`. |
 
 Today: `datv-hackrf-rx` accepts one `--udp`.
+
+#### Codec 2 voice (`--codec2`)
+
+At 12.5 kHz and below there is little room for sound, so the tezuka firmware is to send voice there in
+[Codec 2](https://github.com/drowe67/codec2), at 3200 bit/s or less. No player knows it in a transport stream. With
+`--codec2` the receiver decodes it, and any player plays the result: MP2, 48 kHz, one channel, 128 kbit/s, on the same PID.
+
+- Everything else in the stream stays as it is, except that the PMT says MP2. A stream without Codec 2 voice comes out
+  byte for byte as without the flag. The flag works with every bandwidth, `--auto`, `--iq-file` and all outputs.
+- Modes: 3200, 2400, 1600, 1400, 1300 and 1200 bit/s. 700C is not decoded: a warning says so, and there is no sound.
+- The call sign and mode of each transmission are written to standard error as it starts.
+- Voice that was lost on the air becomes silence of the same length, up to 30 s.
+- A DVB-T2 frame at 12.5 kHz holds some seconds of voice, which come out at once. Give the player a buffer longer
+  than a frame: up to 5 s there.
+- A program table (PAT or PMT) has to fit in one packet.
+
+How the voice is packed in the stream is in the [README of `datv-codec2`](../crates/datv-codec2/README.md).
 
 `--stdout` (the TS on standard output, the status moved to standard error) is reserved: no
 receiver takes it until someone needs a pipe where `--ts-out` on a named pipe does not work
@@ -324,7 +342,7 @@ by a test:
 
 Hardware flags stay with the receiver that has them (for `datv-hackrf-rx`: `--lna`, `--vga`,
 `--amp`, `--bias-tee`, `--offset-khz`, `--ppm`, `--serial`, `--iq-file`, `--iq-format`,
-`--realtime`, `--record`, `--auto`, `--atv-sound`, `--atv-kbps`; for `datv-rtlsdr-rx` the same with `--gain` in place of `--lna`,
+`--realtime`, `--record`, `--auto`, `--atv-sound`, `--atv-kbps`, `--codec2`; for `datv-rtlsdr-rx` the same with `--gain` in place of `--lna`,
 `--vga` and `--amp`; for `datv-pluto-rx` as for `datv-rtlsdr-rx`, with `--host` and `--input` in place of
 `--serial` and `--bias-tee`; for `datv-sdr-rx`: `--board-id`, `--url`, `--udp-listen`,
 `--program-forward`, `--status-listen` and the rest). `datv-sdr-rx` keeps its

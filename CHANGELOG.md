@@ -19,6 +19,12 @@ notes. Newest first.
   12.5 kHz in 30 s. **Not tested with a radio:** other constellations and code rates, DVB-T above 12.5 kHz, video and sound in these
   widths, and a transmitter other than the B210.
 
+- **New flag `--codec2`** in datv-hackrf-rx, datv-rtlsdr-rx and datv-pluto-rx: Codec 2 voice in the transport stream is
+  decoded and sent on as MP2 sound, which any player plays. It is for voice in channels of 12.5 kHz and less, which
+  the tezuka firmware is to send. Modes from 3200 to 1200 bit/s; not 700C. Without the flag the transport stream stays as received.
+  The status names such sound "Codec 2". **Tested with generated signals only**, at 12.5 kHz with 3200 and 1300 bit/s: no
+  transmitter sends it yet.
+
 ## 0.5.4
 
 - **DVB-T2: weaker signals decode.** The LDPC decoder now uses a close approximation of sum-product instead of
