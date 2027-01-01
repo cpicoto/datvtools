@@ -54,6 +54,27 @@ channels of up to 2 MHz; a wider `--bw` is refused.
 
 In `datv-pluto-rx` they apply too. It samples at 4.57 Msps for all narrow channels, tuned to the middle.
 
+##### 12.5 to 50 kHz
+
+`datv-hackrf-rx` and `datv-rtlsdr-rx` also take `0.0125`, `0.025`, `0.03125` and `0.05` (12.5, 25, 31.25 and 50 kHz; any value within
+0.5 kHz of one of them names it), as DVB-T and DVB-T2 at the same 8/7 of the width. `datv-pluto-rx` refuses them. They
+were received off the air from a USRP B210 with QPSK 1/2 (see the [changelog](../CHANGELOG.md)); the limits below are from
+generated signals. The tezuka firmware did not send these widths when this was written.
+
+- **Off frequency.** The radio's samples show where the signal is, and the receiver goes there: up to 14 ppm off (17.7 kHz at 1262 MHz,
+  6.1 kHz at 435 MHz; 5 kHz at least), in every one of these widths. If two radios are farther apart, set `--ppm` as above.
+  That is more than such a channel is wide: of several that near, the one nearest to `--freq` is received.
+  With `--bw` this takes 2 s, during which nothing is decoded; `--auto` knows it from the scan.
+- **It is slow.** A DVB-T2 frame lasts up to 5 s at 12.5 kHz and 2.5 s at 25 kHz, and the transport stream comes a
+  frame at a time. DVB-T2 locks after one or two frames; DVB-T takes 23 to 31 s at 12.5 kHz and half that at 25 kHz.
+  When a DVB-T signal at 12.5 kHz ends, the status shows `LOCK` for some 8 s more and counts the noise as bad packets.
+- **It carries little.** At 12.5 kHz (2K, guard interval 1/32), DVB-T QPSK 1/2 has 9.4 kbit/s. DVB-T2 at 256-QAM 5/6 has
+  about a fifth of what it has at 62.5 kHz: some 59 kbit/s.
+- **Clocks must be steady.** The carriers are 7 Hz apart at 12.5 kHz. With a generated clock that wanders by 3 Hz each way in 10 s,
+  DVB-T at 12.5 kHz still received QPSK without loss, but lost packets from 16-QAM up; with 9.5 Hz it did not lock.
+  DVB-T2 received every constellation at code rates up to 2/3 with both, so prefer it. Fast phase noise is worse: an oscillator
+  line 0.3 Hz wide broke 64-QAM and 256-QAM in DVB-T2 at 12.5 kHz, not QPSK and 16-QAM.
+
 #### Finding the bandwidth (`--auto`)
 
 | Flag | Meaning |
@@ -76,7 +97,9 @@ In `datv-hackrf-rx` (the first receiver to have it):
   as the filter can, and halves the load on USB and the processor. In noise alone it finds no weaker
   signals. How a signal is decoded does not change.
 - **What it finds.** Blocks with the flat top and steep edges of OFDM, as wide as a channel of
-  0.0625, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 1.7, 2, 2.5, 3, 4, 5, 6, 7 or 8 MHz. Other
+  0.0625, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 1.7, 2, 2.5, 3, 4, 5, 6, 7 or 8 MHz; in
+  `datv-hackrf-rx` and `datv-rtlsdr-rx` also 0.0125, 0.025, 0.03125 and 0.05 MHz, but those only within 14 ppm of `--freq`
+  (5 kHz at least). Other
   bandwidths need `--bw`. All it finds is in the `signals` of the status
   ([STATUS.md](STATUS.md)), with or without `--auto`.
   Analogue television is told from them by its sync pulses, and goes first: see Analogue FM-ATV and
@@ -86,7 +109,8 @@ In `datv-hackrf-rx` (the first receiver to have it):
   keep the DC spike outside the channel. The width does not tell DVB-T from DVB-T2 (except
   1.7 MHz, DVB-T2 only): the demodulators do.
 - **No lock** within 3 s (narrow channels: up to 10 s at 62.5 kHz, three times that when the 8K
-  mode is seen): the next bandwidth that fits the width is tried. A signal that did not lock is
+  mode is seen; 50 s at 12.5 kHz): the next bandwidth that fits the width is tried. Below 62.5 kHz it also gives up when
+  the signal is not seen for 3 s, so that a wider one that takes its place is not kept waiting. A signal that did not lock is
   tried again after 10 s at the earliest.
 - **Signal gone:** 5 s without lock and it scans again, so it follows a transmitter that changes its
   bandwidth.

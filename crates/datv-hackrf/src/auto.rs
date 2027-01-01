@@ -41,12 +41,12 @@ use datv_atv::detect::{detect as find_atv, Found, LOOK_SEC};
 use datv_atv::{AtvMode, AM_WIDTH_MHZ, DEFAULT_WIDTH_MHZ};
 use datv_dvbt::Complex32;
 
-use crate::detect::{Signal, SignalFinder, BANDWIDTHS_MHZ};
+use crate::detect::{very_narrow_off_mhz, Signal, SignalFinder, BANDWIDTHS_MHZ};
 use crate::device::{board_name, filter_above, HackRf, HackRfError, RxStream, Tune};
 use crate::receiver::{
-    cf32, half_occupied_hz, i8_samples, is_1_7, is_narrow, lock, native_rate, push, rate_hold_sec,
-    read_samples, release_after, AtvChain, AtvOptions, Demods, Fe, HackRfSettings, IqFormat,
-    LevelMeter, RateMeter, Shared, Standard, TsSink, LONGEST_T2_FRAME,
+    cf32, half_occupied_hz, i8_samples, is_1_7, is_narrow, is_very_narrow, lock, native_rate, push,
+    rate_hold_sec, read_samples, release_after, AtvChain, AtvOptions, Demods, Fe, HackRfSettings,
+    IqFormat, LevelMeter, RateMeter, Shared, Standard, TsSink, LONGEST_T2_FRAME,
 };
 use crate::spectrum::SpectrumAnalyzer;
 
@@ -59,7 +59,7 @@ pub const RETRY_SEC: f64 = 10.0;
 const MAX_SCAN_OFFSET_KHZ: f64 = 4000.0;
 
 /// How long a bandwidth is tried without lock, in samples at its native rate: 3 s, but at least
-/// ten of the longest DVB-T2 frames (10 s at 62.5 kHz, where a frame lasts 1 s). DVB-T2 locks
+/// ten of the longest DVB-T2 frames (10 s at 62.5 kHz, where a frame lasts 1 s; 50 s at 12.5 kHz). DVB-T2 locks
 /// in two frames; DVB-T in the 2K mode in up to 450 000 samples, two thirds of the least here.
 /// The 8K mode takes 1.6 million, so a channel in which it is seen gets three times as long.
 pub fn lock_timeout(bandwidth_mhz: f64) -> u64 {
@@ -161,7 +161,7 @@ pub fn scan_tune(base: &HackRfSettings) -> Result<(HackRfSettings, Tune), String
             .filter(|&bw| bw <= room)
             .fold(LEAST_SCAN_MHZ, f64::max);
         // the noise beside it, and a signal as far off as is accepted
-        let half = 0.6 * widest + farthest_mhz(widest);
+        let half = 0.6 * widest + farthest_mhz(widest, f);
         let centre = f + s.tuning_offset_khz / 1e3;
         let reach = (centre - from.min(f - half)).max(to.max(f + half) - centre);
         let filter = filter_above(2.0 * reach * 1e6 * 1.1).min(t.filter_hz);
@@ -211,6 +211,10 @@ pub trait Input: Send {
         false
     }
     fn capture(&self) -> Capture;
+    /// Whether channels of less than 62.5 kHz are looked for: the radio can be set up for them.
+    fn very_narrow(&self) -> bool {
+        false
+    }
     /// The next samples; the error is one that ends the reception.
     fn next(&mut self) -> Result<Samples, String>;
     /// Sets a radio up for a channel of `bandwidth_mhz` on `base.frequency_mhz`, or to scan
@@ -280,6 +284,8 @@ pub struct FileInput {
     sent: u64,
     /// Bytes read, on a file that can be read again from any place.
     pos: Option<u64>,
+    /// See [`Input::very_narrow`].
+    very_narrow: bool,
 }
 
 const FILE_CHUNK: usize = 262_144;
@@ -300,6 +306,7 @@ impl FileInput {
         };
         let tune = s.tune().map_err(HackRfError::Usb)?;
         Self::with_capture(Capture::new(&s, &tune), path, format, realtime, repeat)
+            .map(Self::with_very_narrow)
     }
 
     /// A recording taken as `capture` says.
@@ -322,12 +329,23 @@ impl FileInput {
             started: Instant::now(),
             sent: 0,
             pos: (regular && !realtime && !repeat).then_some(0),
+            very_narrow: false,
             path,
         })
+    }
+
+    /// For a recording of a radio that takes the very narrow channels ([`Input::very_narrow`]).
+    pub fn with_very_narrow(mut self) -> Self {
+        self.very_narrow = true;
+        self
     }
 }
 
 impl Input for FileInput {
+    fn very_narrow(&self) -> bool {
+        self.very_narrow
+    }
+
     fn name(&self) -> String {
         self.path.display().to_string()
     }
@@ -444,6 +462,10 @@ impl RadioInput {
 const RADIO_LOST: &str = "the HackRF stopped sending samples (unplugged?)";
 
 impl Input for RadioInput {
+    fn very_narrow(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> String {
         self.name.clone()
     }
@@ -498,9 +520,20 @@ const DC_CUTOFF_HZ: f64 = 50.0;
 
 impl DcBlock {
     pub(crate) fn new(rate_hz: f64) -> Self {
+        Self::with_cutoff(rate_hz, DC_CUTOFF_HZ)
+    }
+
+    /// For a channel of `bw` MHz. In a very narrow one the cut must be narrower too, as the radio may
+    /// be tuned to its middle.
+    pub(crate) fn for_channel(rate_hz: f64, bw: f64) -> Self {
+        let share = if is_very_narrow(bw) { bw / 0.0625 } else { 1.0 };
+        Self::with_cutoff(rate_hz, DC_CUTOFF_HZ * share)
+    }
+
+    fn with_cutoff(rate_hz: f64, hz: f64) -> Self {
         Self {
             mean: None,
-            k: std::f64::consts::TAU * DC_CUTOFF_HZ / rate_hz,
+            k: std::f64::consts::TAU * hz / rate_hz,
         }
     }
 
@@ -551,22 +584,25 @@ fn tries(s: &Signal, wanted: Standard) -> Vec<Try> {
 
 /// Whether a signal is on `frequency_mhz`: as far off as two radios can be apart, not as far as
 /// another channel. The demodulators find a channel up to 55 kHz off, a narrow one up to 8 % of
-/// its width.
-fn on_frequency(s: &Signal, frequency_mhz: f64) -> bool {
+/// its width; a very narrow one is brought to them.
+pub(crate) fn on_frequency(s: &Signal, frequency_mhz: f64) -> bool {
     let bw = s.candidates.first().map_or(0.0, |c| c.bandwidth_mhz);
-    (s.centre_mhz - frequency_mhz).abs() <= farthest_mhz(bw)
+    (s.centre_mhz - frequency_mhz).abs() <= farthest_mhz(bw, frequency_mhz)
 }
 
 /// See [`on_frequency`].
-fn farthest_mhz(bw: f64) -> f64 {
+fn farthest_mhz(bw: f64, frequency_mhz: f64) -> f64 {
+    if is_very_narrow(bw) {
+        return very_narrow_off_mhz(frequency_mhz);
+    }
     (0.08 * bw).min(0.05)
 }
 
 /// Whether what is being decoded is no longer on the frequency asked for: a demodulator that
 /// loses its signal may find another beside it. The margin is for the error of the scan's
 /// measurement and for drift.
-fn off_frequency(cfo_hz: f64, bw: f64) -> bool {
-    cfo_hz.abs() > 1.2e6 * farthest_mhz(bw)
+fn off_frequency(cfo_hz: f64, bw: f64, frequency_mhz: f64) -> bool {
+    cfo_hz.abs() > 1.2e6 * farthest_mhz(bw, frequency_mhz)
 }
 
 /// The same signal, in two results.
@@ -614,6 +650,28 @@ struct Attempt {
     unlocked: u64,
     lock_timeout: u64,
     release_after: u64,
+    /// Results in a row without the signal, in a very narrow channel.
+    unseen: u32,
+}
+
+/// A very narrow channel takes up to 50 s to give up. When the signal is not in this many
+/// spectra in a row (1 s each), something else has taken its place, or it was none.
+const MOST_UNSEEN: u32 = 3;
+
+/// Looks for signals in the samples of `input`, one FFT in four with `sparse`.
+fn finder(input: &dyn Input, s: &HackRfSettings, sparse: bool, very_narrow: bool) -> SignalFinder {
+    let c = input.capture();
+    let usable = f64::from(c.filter_hz) / 1e6;
+    let f = if sparse {
+        SignalFinder::sparse(c.rate_hz, c.center_mhz, usable)
+    } else {
+        SignalFinder::new(c.rate_hz, c.center_mhz, usable)
+    };
+    if very_narrow && input.very_narrow() {
+        f.near(s.frequency_mhz)
+    } else {
+        f
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -693,7 +751,7 @@ impl AutoReceiver {
                 atv: None,
                 marks: [mark, mark],
             }),
-            finder: SignalFinder::new(c.rate_hz, c.center_mhz, f64::from(c.filter_hz) / 1e6),
+            finder: finder(input.as_ref(), &settings, false, true),
             analyzer: SpectrumAnalyzer::with_view(
                 c.rate_hz,
                 c.center_mhz,
@@ -774,7 +832,13 @@ impl AutoReceiver {
                         a.fe.process(&x, &mut nat);
                         a.demod.feed(&nat);
                         a.demod.take_packets(&mut pkts);
-                        if a.demod.locked() && off_frequency(a.demod.cfo_hz(), a.tries[a.k].0) {
+                        if a.demod.locked()
+                            && off_frequency(
+                                a.demod.cfo_hz(),
+                                a.tries[a.k].0,
+                                self.settings.frequency_mhz,
+                            )
+                        {
                             tracing::info!("[{}] now off the frequency: scanning", self.shared.tag);
                             pkts.clear();
                             self.scan()?;
@@ -786,6 +850,9 @@ impl AutoReceiver {
                             pkts.clear();
                         }
                         if let Some(s) = found {
+                            let there = s.iter().any(|s| same(s, &a.signal));
+                            let missed = is_very_narrow(a.tries[a.k].0) && !there;
+                            a.unseen = if missed { a.unseen + 1 } else { 0 };
                             self.signals = s;
                         }
                         self.watch_lock(nat.len() as u64)?;
@@ -841,12 +908,23 @@ impl AutoReceiver {
         let Phase::Scan(scan) = &mut self.phase else {
             return Ok(());
         };
-        let steady: Vec<Signal> = found
+        let mut steady: Vec<Signal> = found
             .iter()
             .filter(|s| on_frequency(s, self.settings.frequency_mhz))
             .filter(|s| scan.before.iter().any(|b| same(b, s)))
             .cloned()
             .collect();
+        // several very narrow channels fit in the distance accepted: the nearest first
+        let freq = self.settings.frequency_mhz;
+        let distance = |s: &Signal| {
+            let narrow = s.candidates.iter().any(|c| is_very_narrow(c.bandwidth_mhz));
+            if narrow {
+                (s.centre_mhz - freq).abs()
+            } else {
+                0.0
+            }
+        };
+        steady.sort_by(|a, b| distance(a).total_cmp(&distance(b)));
         let start = scan.marks[0];
         scan.before.clone_from(&found);
         scan.marks = [scan.marks[1], mark];
@@ -969,22 +1047,35 @@ impl AutoReceiver {
             }
             tracing::info!("[{}] trying {bw} MHz", self.shared.tag);
             let c = self.input.capture();
-            let offset_hz = (c.center_mhz - freq) * 1e6;
+            // the demodulators find a signal within 8 % of the width: a very narrow one is cut
+            // out where it was seen
+            let at_hz = if is_very_narrow(bw) {
+                (signal.centre_mhz - freq) * 1e6
+            } else {
+                0.0
+            };
+            let offset_hz = (c.center_mhz - freq) * 1e6 - at_hz;
             self.phase = Phase::Decode(Box::new(Attempt {
-                dc: DcBlock::new(c.rate_hz),
+                dc: DcBlock::for_channel(c.rate_hz, bw),
                 fe: Fe::for_capture(bw, c.rate_hz, offset_hz),
-                demod: Demods::new(standard, bw, self.settings.low_priority, self.shared.tag),
+                demod: Demods::new(standard, bw, self.settings.low_priority, self.shared.tag)
+                    .centred(at_hz),
                 locked_once: false,
                 unlocked: 0,
                 lock_timeout: lock_timeout(bw),
                 release_after: release_after(native_rate(bw)),
+                unseen: 0,
                 signal,
                 tries,
                 k,
                 resume,
             }));
-            let usable = f64::from(c.filter_hz) / 1e6;
-            self.finder = SignalFinder::sparse(c.rate_hz, c.center_mhz, usable);
+            self.finder = finder(
+                self.input.as_ref(),
+                &self.settings,
+                true,
+                is_very_narrow(bw),
+            );
             self.retuned();
             return Ok(());
         }
@@ -1013,8 +1104,7 @@ impl AutoReceiver {
             atv: None,
             marks: [mark, mark],
         });
-        let c = self.input.capture();
-        self.finder = SignalFinder::new(c.rate_hz, c.center_mhz, f64::from(c.filter_hz) / 1e6);
+        self.finder = finder(self.input.as_ref(), &self.settings, false, true);
         self.retuned();
         Ok(())
     }
@@ -1058,12 +1148,14 @@ impl AutoReceiver {
             return Ok(());
         }
         a.unlocked += n;
-        if a.locked_once && a.unlocked > a.release_after {
+        let gone = a.unseen >= MOST_UNSEEN;
+        if a.locked_once && (gone || a.unlocked > a.release_after) {
             tracing::info!("[{}] the signal is gone: scanning", self.shared.tag);
             self.scan()
         } else if !a.locked_once
-            && a.unlocked > a.lock_timeout
-            && (a.unlocked > 3 * a.lock_timeout || !a.demod.sees_long_symbols())
+            && (gone
+                || a.unlocked > a.lock_timeout
+                    && (a.unlocked > 3 * a.lock_timeout || !a.demod.sees_long_symbols()))
         {
             self.try_next()
         } else {
@@ -1165,7 +1257,7 @@ mod tests {
     use super::*;
     use crate::detect::Candidate;
     use crate::receiver::{HackRfStatus, HACKRF};
-    use datv_dvbt::params::NARROW_MHZ;
+    use datv_dvbt::params::{NARROW_MHZ, VERY_NARROW_MHZ};
     use std::sync::Mutex;
 
     /// Whatever is found, the radio is set up with the DC spike and the band's edges outside the
@@ -1177,7 +1269,8 @@ mod tests {
                 tuning_offset_khz: base_offset,
                 ..HackRfSettings::default()
             };
-            for &bw in NARROW_MHZ.iter().chain(&crate::detect::BANDWIDTHS_MHZ) {
+            let narrow = VERY_NARROW_MHZ.iter().chain(&NARROW_MHZ);
+            for &bw in narrow.chain(&crate::detect::BANDWIDTHS_MHZ) {
                 let s = settings_for(&base, 1265.0, bw);
                 let t = match s.tune() {
                     Ok(t) => t,
@@ -1258,6 +1351,7 @@ mod tests {
         let seconds = |bw: f64| lock_timeout(bw) as f64 / native_rate(bw);
         assert!((seconds(2.0) - 3.0).abs() < 1e-3);
         assert!((9.9..10.1).contains(&seconds(0.0625)));
+        assert!((49.9..50.1).contains(&seconds(0.0125)));
     }
 
     fn signal(centre_mhz: f64, bandwidth_mhz: f64, level_db: f64) -> Signal {
@@ -1362,6 +1456,7 @@ mod tests {
     #[test]
     fn only_the_frequency_asked_for() {
         for (bw, near, far) in [
+            (0.0125, 0.006, 0.0065),
             (0.0625, 0.0045, 0.006),
             (0.333, 0.025, 0.030),
             (2.0, 0.045, 0.060),

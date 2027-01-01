@@ -99,6 +99,7 @@ pub struct Dvbt2Receiver {
     cfo_known: bool,
     misses: u32,
     sigma2: f64,
+    smoother: Smoother,
     snr_db: f64,
     cfg: Option<Cfg>,
     // output and counters
@@ -129,6 +130,7 @@ impl Dvbt2Receiver {
             cfo_known: false,
             misses: 0,
             sigma2: 0.01,
+            smoother: Smoother::default(),
             snr_db: 0.0,
             cfg: None,
             out: Vec::new(),
@@ -523,7 +525,9 @@ impl Dvbt2Receiver {
         let mean_h2 = psum / pilots_p2.len() as f64;
         self.sigma2 = sigma_c2;
         self.snr_db = 10.0 * (mean_h2 / sigma_c2).max(1e-6).log10();
-        let g = interpolate(&pilots_p2, &gp);
+        // noise of the mean of the P2 symbols, against the channel
+        let rel = var_h / N_P2 as f64 / mean_h2.max(1e-12);
+        let g = self.smoother.run(&gp, rel);
 
         // ---- P2 cells and L1
         let mut p2cells = Vec::with_capacity(N_P2 * C_P2);
@@ -1094,33 +1098,130 @@ fn estimate_rotation(k: &[usize], h: &[C32], g: &[C32], prev: (f64, f64)) -> (f6
     r
 }
 
-/// Channel at every carrier from estimates at the carriers `k` (ascending): the linear phase is
-/// taken out, the rest interpolated linearly, the phase put back.
-fn interpolate(k: &[usize], gv: &[C32]) -> Vec<C32> {
-    // mean phase step between neighbours
-    let mut acc = C64::new(0.0, 0.0);
-    for i in 1..k.len() {
-        let v = gv[i] * gv[i - 1].conj();
-        acc += C64::new(v.re as f64, v.im as f64) / (k[i] - k[i - 1]) as f64;
-    }
-    let step = acc.arg() / 3.0;
-    let der: Vec<C32> = k
-        .iter()
-        .zip(gv)
-        .map(|(&kk, v)| v * C32::from_polar(1.0, (-step * kk as f64) as f32))
-        .collect();
-    let mut out = vec![ZERO; K_TOTAL];
-    let mut j = 0;
-    for (kk, o) in out.iter_mut().enumerate() {
-        while j + 2 < k.len() && k[j + 1] < kk {
-            j += 1;
+/// The channel on every carrier from the P2 pilots (every third carrier): the least-squares
+/// estimate for echoes spread evenly over a range of delays, with a little for anything else.
+/// The narrowest range that explains the pilots is used, so a channel with short echoes, the
+/// usual case, is averaged over many pilots, and one with long echoes keeps them.
+#[derive(Default)]
+struct Smoother {
+    /// Range (samples either way), noise step (3 dB), weights [carrier][pilot].
+    made: Vec<(usize, i32, Vec<Vec<f32>>)>,
+}
+
+impl Smoother {
+    /// Beyond +-341 samples the pilots cannot tell one delay from another.
+    const RANGES: [usize; 3] = [32, 128, 320];
+
+    /// `gp`: the channel at the pilots; `rel`: their noise against the channel's power.
+    fn run(&mut self, gp: &[C32], rel: f64) -> Vec<C32> {
+        let n = gp.len();
+        let q = (rel.max(1e-7).log10() * 10.0 / 3.0).round() as i32;
+        // the mean delay out, so that the echoes lie around 0
+        let mut acc = C64::new(0.0, 0.0);
+        for w in gp.windows(2) {
+            let v = w[1] * w[0].conj();
+            acc += C64::new(v.re as f64, v.im as f64);
         }
-        let (k0, k1) = (k[j] as f32, k[j + 1] as f32);
-        let t = (kk as f32 - k0) / (k1 - k0);
-        let v = der[j] * (1.0 - t) + der[j + 1] * t;
-        *o = v * C32::from_polar(1.0, (step * kk as f64) as f32);
+        let step = acc.arg() / 3.0;
+        let der: Vec<C32> = gp
+            .iter()
+            .enumerate()
+            .map(|(i, v)| v * C32::from_polar(1.0, (-step * (3 * i) as f64) as f32))
+            .collect();
+        let power = der.iter().map(|v| f64::from(v.norm_sqr())).sum::<f64>();
+        let near = NEAR.min(n);
+        let at = |w: &[Vec<f32>], k: usize| {
+            // the pilots around the carrier: the same weights all along the channel
+            let first = (k / 3).saturating_sub(near / 2).min(n - near);
+            let mut s = ZERO;
+            for (v, &a) in der[first..first + near].iter().zip(&w[k - 3 * first]) {
+                s += v * a;
+            }
+            s
+        };
+        let mut use_ = 0;
+        for half in Self::RANGES {
+            use_ = match self.made.iter().position(|m| m.0 == half && m.1 == q) {
+                Some(i) => i,
+                None => {
+                    if self.made.len() >= 12 {
+                        self.made.remove(0);
+                    }
+                    let noise = 10f64.powf(f64::from(q) * 0.3);
+                    self.made.push((half, q, weights(near, half, noise)));
+                    self.made.len() - 1
+                }
+            };
+            // what is left at the pilots should be their noise and no more
+            let w = &self.made[use_].2;
+            let left: f64 = (0..n)
+                .map(|i| f64::from((der[i] - at(w, 3 * i)).norm_sqr()))
+                .sum();
+            if left <= 1.1 * rel * power {
+                break;
+            }
+        }
+        let w = &self.made[use_].2;
+        (0..K_TOTAL)
+            .map(|k| at(w, k) * C32::from_polar(1.0, (step * k as f64) as f32))
+            .collect()
     }
-    out
+}
+
+/// Pilots a carrier's estimate is made of.
+const NEAR: usize = 64;
+
+/// Weights of `n` pilots for every carrier among them: delays even over +-`half` samples, and
+/// up to +-300 at a level under the noise.
+fn weights(n: usize, half: usize, noise: f64) -> Vec<Vec<f32>> {
+    let half = half as f64;
+    let sinc = |x: f64| {
+        let p = std::f64::consts::PI * x;
+        if p.abs() < 1e-9 {
+            1.0
+        } else {
+            p.sin() / p
+        }
+    };
+    // (what falls outside is trusted at a level under the noise only)
+    let rest = (0.1 * noise).min(0.02);
+    let r = |d: f64| {
+        (1.0 - rest) * sinc(2.0 * half * d / FFT as f64) + rest * sinc(600.0 * d / FFT as f64)
+    };
+    // R + noise = L L^T
+    let mut l = vec![vec![0f64; n]; n];
+    for i in 0..n {
+        for j in 0..=i {
+            let mut s = r(3.0 * (i - j) as f64) + if i == j { noise } else { 0.0 };
+            let (a, b) = l.split_at(i);
+            let (li, lj) = (&b[0], if j == i { &b[0] } else { &a[j] });
+            for m in 0..j {
+                s -= li[m] * lj[m];
+            }
+            l[i][j] = if i == j {
+                s.max(1e-12).sqrt()
+            } else {
+                s / l[j][j]
+            };
+        }
+    }
+    (0..3 * n)
+        .map(|k| {
+            let mut x: Vec<f64> = (0..n).map(|i| r(k as f64 - 3.0 * i as f64)).collect();
+            for i in 0..n {
+                let s: f64 = l[i][..i].iter().zip(&x[..i]).map(|(a, b)| a * b).sum();
+                x[i] = (x[i] - s) / l[i][i];
+            }
+            for i in (0..n).rev() {
+                x[i] /= l[i][i];
+                let v = x[i];
+                for j in 0..i {
+                    x[j] -= l[i][j] * v;
+                }
+            }
+            x.iter().map(|&v| v as f32).collect()
+        })
+        .collect()
 }
 
 /// Native OFDM sample rate of a DVB-T2 channel: 64/7 Msps at 8 MHz, scaled with the bandwidth;
@@ -1483,6 +1584,45 @@ mod tests {
             let st = rx.status();
             println!("{what} {} {st:?}", cfg.describe());
             assert_eq!((st.frames, st.bad_blocks), (6, 0), "{what} {st:?}");
+        }
+    }
+
+    /// Signals near the limit. With min-sum check nodes, a max-log demapper and a channel
+    /// estimate that is only interpolated, most blocks of these were lost.
+    #[test]
+    fn weak_signals() {
+        for (modulation, rate, snr_db) in [(3, 0, 13.4), (2, 5, 16.4), (3, 5, 21.7)] {
+            let cfg = default_cfg(modulation, rate, 0, 21);
+            let ch = Channel {
+                cfo: 0.3 / 2048.0,
+                snr_db,
+                ppm: 0.0,
+                echo: None,
+                lead: 3000,
+            };
+            let (st, _) = run(&cfg, 12, &ch);
+            assert_eq!(st.cfg.as_ref(), Some(&cfg), "{st:?}");
+            assert!(st.blocks > 150, "{st:?}");
+            assert!(st.bad_blocks * 20 <= st.blocks, "{snr_db} dB: {st:?}");
+        }
+    }
+
+    /// The channel estimate must not average echoes away, however late they are.
+    #[test]
+    fn long_echoes() {
+        for (gi, delay) in [(0, 50), (1, 110), (2, 230), (3, 330)] {
+            let cfg = default_cfg(2, 2, gi, 20);
+            let ch = Channel {
+                cfo: 0.0,
+                snr_db: 28.0,
+                ppm: 0.0,
+                echo: Some((delay, C32::new(0.35, -0.3))),
+                lead: 3000,
+            };
+            let (st, _) = run(&cfg, 5, &ch);
+            assert_eq!(st.cfg.as_ref(), Some(&cfg), "{st:?}");
+            assert!(st.blocks > 50, "{st:?}");
+            assert_eq!(st.bad_blocks, 0, "echo after {delay}: {st:?}");
         }
     }
 

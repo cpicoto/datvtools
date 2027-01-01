@@ -23,7 +23,8 @@ Msps) runs the HackRF at 8 Msps; the front end decimates by 2 and resamples.
 ## Finding signals
 
 `detect` finds DVB-T and DVB-T2 channels of 62.5 kHz to 8 MHz in a spectrum: centre, width, level and
-the bandwidths that fit. `SignalFinder` does it from the radio samples. `HackRfDvbt::start_auto`
+the bandwidths that fit. `SignalFinder` does it from the radio samples, and with `near` finds channels of 12.5 to 50 kHz
+on one frequency too. `HackRfDvbt::start_auto`
 (module `auto`) finds the bandwidth of the signal on one frequency, decodes it and looks again when it
 goes away. The module
 documentation says how; [docs/CLI.md](../../docs/CLI.md) has the measured limits.

@@ -38,7 +38,7 @@ samples at the native rate in (`64/7 x bw/8` Msps, 131/71 Msps at 1.7 MHz), 188-
   when the timing drifts (radio clock error);
 * L1-pre and L1-post from every frame (the mode is followed when it changes);
 * frequency, cell and time de-interleaving, soft demapping with the per-carrier noise, layered
-  min-sum LDPC over the 360-bit structure (blocks shared out over up to 4 threads), BCH,
+  sum-product LDPC over the 360-bit structure (blocks shared out over up to 4 threads), BCH,
   BB frames back to packets with their CRC-8 checked.
 
 `frontend::T2FrontEnd` brings any radio rate to the native rate (mixer, half-rate stages,

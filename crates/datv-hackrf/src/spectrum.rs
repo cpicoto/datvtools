@@ -55,6 +55,14 @@ pub struct SpectrumAnalyzer {
 /// The longest FFT [`SpectrumAnalyzer::with_view`] takes (4.5 ms at 3.6 Msps).
 const MAX_N: usize = 16_384;
 
+/// Where `from` and `to` (MHz) are in the band, as fractions of it.
+fn fractions(rate_hz: f64, center_mhz: f64, from: f64, to: f64) -> (f64, f64) {
+    let span_mhz = rate_hz / 1e6;
+    let low = center_mhz - span_mhz / 2.0;
+    let at = |f: f64| ((f - low) / span_mhz).clamp(0.0, 1.0);
+    (at(from), at(to))
+}
+
 impl SpectrumAnalyzer {
     /// `rate_hz`: radio sample rate; `center_mhz`: radio tuning; the channel is for the marker.
     pub fn new(rate_hz: f64, center_mhz: f64, channel_mhz: f64, channel_bw_mhz: f64) -> Self {
@@ -74,23 +82,25 @@ impl SpectrumAnalyzer {
         let Some((from, to)) = view else {
             return Self::new(rate_hz, center_mhz, channel_mhz, channel_bw_mhz);
         };
-        let span_mhz = rate_hz / 1e6;
-        let low = center_mhz - span_mhz / 2.0;
-        // as fractions of the band
-        let a = ((from - low) / span_mhz).clamp(0.0, 1.0);
-        let b = ((to - low) / span_mhz).clamp(0.0, 1.0);
+        let (a, b) = fractions(rate_hz, center_mhz, from, to);
         let mut n = N;
         while n < MAX_N && (b - a) * (n as f64) < N as f64 {
             n *= 2;
         }
         let hop = (rate_hz / FRAMES_PER_SEC) as usize;
-        let mut s = Self::with_frames(n, hop, rate_hz, center_mhz, channel_mhz, channel_bw_mhz);
+        Self::with_frames(n, hop, rate_hz, center_mhz, channel_mhz, channel_bw_mhz)
+            .showing(from, to)
+    }
+
+    /// Publishes only the frequencies `from` to `to` (MHz).
+    pub(crate) fn showing(mut self, from: f64, to: f64) -> Self {
+        let (a, b) = fractions(self.span_mhz * 1e6, self.center_mhz, from, to);
         // whole pairs of bins, so that the middle of the view is a bin as `center_mhz` says
-        let pairs = |x: f64| x * n as f64 / 2.0;
+        let pairs = |x: f64| x * self.n as f64 / 2.0;
         let first = 2 * (pairs(a) + 1e-6).floor() as usize;
         let last = 2 * (pairs(b) - 1e-6).ceil() as usize;
-        s.shown = first..last.max(first);
-        s
+        self.shown = first..last.max(first);
+        self
     }
 
     /// FFTs of `n` samples, one every `hop` samples (at least `n`).
@@ -184,6 +194,11 @@ impl SpectrumAnalyzer {
         self.frames += 1;
         self.frame.clear();
         self.skip = self.hop - self.n;
+    }
+
+    /// Sample rate (Hz) and tuning (MHz).
+    pub(crate) fn band(&self) -> (f64, f64) {
+        (self.span_mhz * 1e6, self.center_mhz)
     }
 
     /// FFTs taken since the last [`take`](Self::take).

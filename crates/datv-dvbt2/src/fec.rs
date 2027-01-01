@@ -5,11 +5,13 @@
 //! The DVB-T2 data path of 16200-bit frames (EN 302 755 clause 6): BCH, LDPC, bit interleaver,
 //! constellations with rotation and cyclic Q delay, cell and time interleaver, BB framing.
 //! Ported from the T2 library of tezuka_fw's `app/zynqrx` (`t2fec.cpp`, itself OnAir's
-//! `core/src/t2/t2fec.cpp`); the LDPC decoder is a layered normalised min-sum over the
+//! `core/src/t2/t2fec.cpp`); the LDPC decoder is a layered sum-product over the
 //! quasi-cyclic structure, like OnAir's `decodeFast`.
 
 use crate::tables::*;
 use rustfft::num_complex::Complex32 as C32;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 /// Codeword length of a short FEC frame.
 pub const N_LDPC: usize = 16200;
@@ -332,11 +334,16 @@ impl Ldpc {
         }
     }
 
-    /// Layered normalised min-sum decoding. `llr` in codeword order (positive = bit 0),
+    /// Layered sum-product decoding. `llr` in codeword order (positive = bit 0),
     /// `hard` receives the 16200 decided bits. Returns (all checks satisfied, iterations).
     ///
     /// The 360 checks of a layer (r + q t, t = 0..360) share no variable, so a layer is worked
     /// on as 360 lanes at once: every information connection is a cyclic shift of one group.
+    ///
+    /// The check nodes are a close approximation of sum-product (known as A-min*): the weakest
+    /// connection gets the magnitude of all others together, every other one that of all with its
+    /// own, which is a little too careful. All of them exact gain 0.01 to 0.05 dB and need 1.3 to
+    /// 2 times as long.
     pub fn decode(
         &self,
         llr: &[f32],
@@ -357,11 +364,11 @@ impl Ldpc {
         for m in w.msg.iter_mut() {
             m.fill(0.0);
         }
-        const ALPHA: f32 = 0.78;
         const BIG: f32 = 1e30;
         const SIGN: u32 = 0x8000_0000;
         let mut ok = false;
         let mut iters = 0;
+        let mut last_sure = 0f32;
         for it in 0..max_iter {
             iters = it + 1;
             let mut mbase = 0usize;
@@ -407,7 +414,7 @@ impl Ldpc {
                         }
                     }
                 }
-                // minima and signs over the connections
+                // over the connections: the weakest (m1, arg), the rest together (m2) and the sign
                 let (m1, m2, arg, sx) = (&mut w.min1, &mut w.min2, &mut w.arg, &mut w.sx);
                 m1.fill(BIG);
                 m2.fill(BIG);
@@ -424,15 +431,15 @@ impl Ldpc {
                     {
                         let a = x.abs();
                         let l = *lo;
-                        *hi = hi.min(l.max(a));
+                        *hi = join(*hi, l.max(a));
                         *ag = if a < l { jj } else { *ag };
                         *lo = l.min(a);
                         *sg ^= x.to_bits() & SIGN;
                     }
                 }
-                for (a, b) in m1.iter_mut().zip(m2.iter_mut()) {
-                    *a *= ALPHA;
-                    *b *= ALPHA;
+                // m2: all connections but the weakest, for the weakest; m1: all, for the others
+                for (a, b) in m1.iter_mut().zip(m2.iter()) {
+                    *a = join(*a, *b);
                 }
                 // new messages, and in post the change of each
                 for (j, ((qv, msg), post)) in w.qv[..nc]
@@ -491,6 +498,14 @@ impl Ldpc {
                 ok = true;
                 break;
             }
+            // a hopeless block: the bits it is sure of are no longer getting more
+            if it >= 19 && it % 5 == 4 {
+                let sure = w.inf.iter().flatten().filter(|v| v.abs() > 6.0).count();
+                if sure as f32 <= last_sure * 1.01 {
+                    break;
+                }
+                last_sure = sure as f32;
+            }
         }
         for (g, lane) in w.inf.iter().enumerate() {
             for (h, &v) in hard[g * GROUP..(g + 1) * GROUP].iter_mut().zip(lane.iter()) {
@@ -540,6 +555,20 @@ impl Ldpc {
 }
 
 type Lane = [f32; GROUP];
+
+/// ln(1 + e^-x) for x >= 0, close enough and without a call.
+#[inline(always)]
+fn soft(x: f32) -> f32 {
+    let t = (1.0 - x * (1.0 / 6.0)).max(0.0);
+    let t = t * t;
+    std::f32::consts::LN_2 * t * t
+}
+
+/// The magnitude two connections give together (the box-plus of positive values).
+#[inline(always)]
+fn join(a: f32, b: f32) -> f32 {
+    (a.min(b) + soft(a + b) - soft((a - b).abs())).max(0.0)
+}
 
 /// Buffers of the LDPC decoder, kept between blocks.
 pub struct LdpcWork {
@@ -710,10 +739,10 @@ pub struct AxisMap {
     bits_per_axis: usize,
     re_bits: Vec<usize>,
     im_bits: Vec<usize>,
-    /// Per axis bit, the max-log LLR for n0 = 1/2 on a grid of the axis (it is piecewise
-    /// linear, so linear interpolation is exact but at the kinks).
-    lut_re: Vec<Vec<f32>>,
-    lut_im: Vec<Vec<f32>>,
+    /// Points on the real and on the imaginary axis, by the label bits that move it.
+    levels: (Vec<f32>, Vec<f32>),
+    /// The tables made so far, by noise step ([`Q_MIN`] to [`Q_MAX`]).
+    tables: Mutex<HashMap<i32, Arc<AxisLut>>>,
     range: f32,
     scale: f32,
 }
@@ -762,37 +791,54 @@ impl AxisMap {
             .fold(0f32, |m, v| m.max(v.abs()));
         let range = mx + 1.0;
         let scale = LUT_G as f32 / (2.0 * range);
-        let build = |lev: &[f32]| -> Vec<Vec<f32>> {
-            (0..bpa)
-                .map(|b| {
-                    let sh = bpa - 1 - b;
-                    (0..LUT_G + 2)
-                        .map(|gi| {
-                            let y = -range + gi as f32 / scale;
-                            let (mut m0, mut m1) = (f32::MAX, f32::MAX);
-                            for (i, &lv) in lev.iter().enumerate() {
-                                let e = (y - lv) * (y - lv);
-                                if (i >> sh) & 1 != 0 {
-                                    m1 = m1.min(e);
-                                } else {
-                                    m0 = m0.min(e);
-                                }
-                            }
-                            m1 - m0
-                        })
-                        .collect()
-                })
-                .collect()
-        };
         Self {
+            levels: (re_level, im_level),
+            tables: Default::default(),
             bits_per_axis: bpa,
-            lut_re: build(&re_level),
-            lut_im: build(&im_level),
             range,
             scale,
             re_bits,
             im_bits,
         }
+    }
+
+    /// Exact values (sums over all points) for the noise step `q` (quarter dB of 1/(2 n0)),
+    /// divided by the weight.
+    fn table(&self, q: i32) -> Arc<AxisLut> {
+        let mut m = match self.tables.lock() {
+            Ok(m) => m,
+            Err(e) => e.into_inner(),
+        };
+        m.entry(q)
+            .or_insert_with(|| {
+                let w = 10f64.powf(f64::from(q) / 40.0);
+                let build = |lev: &[f32]| -> Vec<Vec<f32>> {
+                    (0..self.bits_per_axis)
+                        .map(|b| {
+                            let sh = self.bits_per_axis - 1 - b;
+                            (0..LUT_G + 2)
+                                .map(|gi| {
+                                    let y = f64::from(-self.range + gi as f32 / self.scale);
+                                    let e = |i: usize| -w * (y - f64::from(lev[i])).powi(2);
+                                    let top = (0..lev.len()).map(e).fold(f64::MIN, f64::max);
+                                    let (mut s0, mut s1) = (0f64, 0f64);
+                                    for i in 0..lev.len() {
+                                        let v = (e(i) - top).exp();
+                                        if (i >> sh) & 1 != 0 {
+                                            s1 += v
+                                        } else {
+                                            s0 += v
+                                        }
+                                    }
+                                    ((s0.max(1e-300).ln() - s1.max(1e-300).ln()) / w) as f32
+                                })
+                                .collect()
+                        })
+                        .collect()
+                };
+                Arc::new((build(&self.levels.0), build(&self.levels.1)))
+            })
+            .clone()
     }
 
     #[inline]
@@ -806,7 +852,14 @@ impl AxisMap {
     }
 }
 
-/// Max-log soft demapping of one FEC block's cells. `n0[i]` is the noise variance per real
+/// Noise steps of [`AxisMap::table`].
+const Q_MIN: i32 = -80;
+const Q_MAX: i32 = 200;
+
+/// Tables of [`AxisMap::table`], one axis each.
+type AxisLut = (Vec<Vec<f32>>, Vec<Vec<f32>>);
+
+/// Exact soft demapping of one FEC block's cells. `n0[i]` is the noise variance per real
 /// dimension of cell i. `llr` gets cells * bits_per_cell values in label-bit order
 /// (positive = bit 0).
 pub fn qam_demap_block(f: &PlpFec, ax: &AxisMap, cells: &[C32], n0: &[f32], llr: &mut [f32]) {
@@ -820,6 +873,9 @@ pub fn qam_demap_block(f: &PlpFec, ax: &AxisMap, cells: &[C32], n0: &[f32], llr:
         (1.0, 0.0)
     };
     let (mut lr, mut li) = ([0f32; 8], [0f32; 8]);
+    // The tables fetched so far, by noise step. The step can change from cell to cell; asking
+    // for the shared ones each time would have the decoder threads wait for each other.
+    let mut have: [Option<Arc<AxisLut>>; (Q_MAX - Q_MIN + 1) as usize] = [const { None }; _];
     for s in 0..n {
         let (yi, yq, nv) = if f.rotation {
             let s1 = if s + 1 < n { s + 1 } else { 0 };
@@ -829,8 +885,10 @@ pub fn qam_demap_block(f: &PlpFec, ax: &AxisMap, cells: &[C32], n0: &[f32], llr:
             (cells[s].re, cells[s].im, n0[s])
         };
         let w = 1.0 / (2.0 * nv).max(1e-9);
-        ax.lut(&ax.lut_re, yi, w, &mut lr);
-        ax.lut(&ax.lut_im, yq, w, &mut li);
+        let q = (40.0 * w.log10()).round().clamp(Q_MIN as f32, Q_MAX as f32) as i32;
+        let t = have[(q - Q_MIN) as usize].get_or_insert_with(|| ax.table(q));
+        ax.lut(&t.0, yi, w, &mut lr);
+        ax.lut(&t.1, yq, w, &mut li);
         let o = &mut llr[s * m..(s + 1) * m];
         for b in 0..nb {
             o[ax.re_bits[b]] = lr[b];
@@ -1029,6 +1087,20 @@ pub fn crc8_bits(bits: &[u8]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `join` against the exact formula, 2 atanh(tanh(a/2) tanh(b/2)).
+    #[test]
+    fn join_is_close_to_exact() {
+        for i in 0..=120 {
+            for j in 0..=120 {
+                let (a, b) = (i as f64 * 0.1, j as f64 * 0.1);
+                let exact = 2.0 * ((a / 2.0).tanh() * (b / 2.0).tanh()).atanh();
+                let got = f64::from(join(a as f32, b as f32));
+                assert!((got - exact).abs() < 0.05, "{a} {b}: {got} for {exact}");
+            }
+        }
+        assert_eq!(join(3.5, 1e30), 3.5); // nothing else connected
+    }
 
     fn lcg(s: &mut u32) -> u32 {
         *s = s.wrapping_mul(1664525).wrapping_add(1013904223);

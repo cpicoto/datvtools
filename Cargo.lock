@@ -253,14 +253,14 @@ dependencies = [
 
 [[package]]
 name = "datv-atv"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "datv-ts",
 ]
 
 [[package]]
 name = "datv-board"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "axum",
  "bytes",
@@ -276,14 +276,14 @@ dependencies = [
 
 [[package]]
 name = "datv-dvbt"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "rustfft",
 ]
 
 [[package]]
 name = "datv-dvbt2"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "datv-dvbt",
  "rustfft",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "datv-fake-rx"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -304,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "datv-hackrf"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "clap",
  "ctrlc",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "datv-hackrf-rx"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -338,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "datv-pluto"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "datv-dvbt",
  "datv-dvbt2",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "datv-pluto-rx"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -368,7 +368,7 @@ dependencies = [
 
 [[package]]
 name = "datv-rtlsdr"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "datv-dvbt",
  "datv-dvbt2",
@@ -382,7 +382,7 @@ dependencies = [
 
 [[package]]
 name = "datv-rtlsdr-rx"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -398,7 +398,7 @@ dependencies = [
 
 [[package]]
 name = "datv-rx-cli"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "clap",
  "serde_json",
@@ -406,7 +406,7 @@ dependencies = [
 
 [[package]]
 name = "datv-sdr-rx"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "anyhow",
  "axum",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "datv-supervisor"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "datv-ts"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "serde",
  "tracing",
