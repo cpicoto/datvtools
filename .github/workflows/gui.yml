@@ -89,6 +89,11 @@ jobs:
         working-directory: .
         run: python3 packaging/licenses/collect.py --gui "$RUNNER_TEMP/licenses" datv-hackrf-rx
       - run: npx tauri build --no-bundle -- --locked
+      - name: Let the test look into the application
+        if: matrix.name == 'windows'
+        shell: pwsh
+        # the runner is elevated, where WebView2 takes flags from here but not from the environment
+        run: reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v datv-gui.exe /d '--remote-debugging-port=9333' /f
       - name: Use the built application with the fake receiver
         if: matrix.name != 'macos'
         shell: bash

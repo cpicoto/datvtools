@@ -9,6 +9,7 @@
 Both are copied into one folder, as in a release package: the application finds the receivers beside
 itself. Linux needs WebKitWebDriver (Ubuntu: webkitgtk-webdriver, before 26.04 webkit2gtk-driver);
 Windows msedgedriver of the version of its WebView2, in the folder EDGEWEBDRIVER names or the PATH.
+As an administrator, Windows also needs the registry value that .github/workflows/gui.yml sets.
 """
 
 import json
