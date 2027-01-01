@@ -12,7 +12,12 @@ notes. Newest first.
   takes about twice the processor time for its spectra (17 % of one core instead of 8 % on the computer it was measured on, `datv-hackrf-rx`).
   The Pluto+ receiver does not take the new widths.
 
-**Not tested with a radio:** the new widths were received from generated signals only. No transmitter sent them when this was written.
+  Off the air at 448 MHz, QPSK 1/2 test signals of a minute or more from a USRP B210, each once with `--bw` and once with `--auto`: a
+  HackRF lost no packet in DVB-T2 at all four widths and DVB-T at 12.5 kHz (12 to 25 dB SNR). An RTL-SDR decoded all of them too; its
+  signal came and went, and when it was weak (3 to 5 dB) it lost 24 of 687 packets in one run at 31.25 kHz and most in one of three at
+  25 kHz, and 8 of 412 in one at 12.5 kHz. DVB-T2 locked in 2 to 5 s from 50 to 25 kHz and in about 10 s at 12.5 kHz, DVB-T at
+  12.5 kHz in 30 s. **Not tested with a radio:** other constellations and code rates, DVB-T above 12.5 kHz, video and sound in these
+  widths, and a transmitter other than the B210.
 
 ## 0.5.4
 

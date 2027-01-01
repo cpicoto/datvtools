@@ -58,7 +58,8 @@ In `datv-pluto-rx` they apply too. It samples at 4.57 Msps for all narrow channe
 
 `datv-hackrf-rx` and `datv-rtlsdr-rx` also take `0.0125`, `0.025`, `0.03125` and `0.05` (12.5, 25, 31.25 and 50 kHz; any value within
 0.5 kHz of one of them names it), as DVB-T and DVB-T2 at the same 8/7 of the width. `datv-pluto-rx` refuses them. They
-were tested with generated signals only, and the tezuka firmware did not send them when this was written.
+were received off the air from a USRP B210 with QPSK 1/2 (see the [changelog](../CHANGELOG.md)); the limits below are from
+generated signals. The tezuka firmware did not send these widths when this was written.
 
 - **Off frequency.** The radio's samples show where the signal is, and the receiver goes there: up to 14 ppm off (17.7 kHz at 1262 MHz,
   6.1 kHz at 435 MHz; 5 kHz at least), in every one of these widths. If two radios are farther apart, set `--ppm` as above.
