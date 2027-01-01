@@ -72,8 +72,10 @@ generated signals. The tezuka firmware did not send these widths when this was w
 
 The transport stream comes a frame at a time, so sound is late by at least a frame. DVB-T has 3.8 kbit/s with QPSK 1/2 and guard
 interval 1/32, and takes about a minute to lock. The carriers are 2.8 Hz apart. The clock drift of a HackRF Pro and of an RTL-SDR,
-measured at 448 MHz against a USRP B210 in 90 s recordings (1.7 Hz, and 18 to 24 Hz while the stick warmed up), did no harm when it
-was put on generated signals, at 15 dB SNR. A clock that wanders by 3 Hz each way in 10 s is too much.
+measured at 448 MHz against a USRP B210 in 90 s recordings (1.7 Hz, and 18 to 24 Hz while the stick warmed up), was put on
+generated signals at 25 and 15 dB SNR. The HackRF's did no harm. With the stick's, DVB-T2 took one frame more to lock, and 256-QAM
+at 15 dB lost about one FEC block in 100 in one of two runs; the other constellations lost nothing. A clock that wanders by 3 Hz each way
+in 10 s is too much.
 
 - **Off frequency.** The radio's samples show where the signal is, and the receiver goes there: up to 14 ppm off (17.7 kHz at 1262 MHz,
   6.1 kHz at 435 MHz; 5 kHz at least), in every one of these widths. If two radios are farther apart, set `--ppm` as above.

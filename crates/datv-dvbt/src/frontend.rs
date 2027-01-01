@@ -137,10 +137,7 @@ impl FrontEnd {
         // last stage: stop from the edge of the first alias onwards (also removes the DC spike)
         let fp = half_bw / rate;
         let fs = (rate / left as f64 - half_bw) / rate;
-        stages.push(FirDecimator::new(
-            kaiser_lowpass(fp, fs.max(fp + 0.01), 65.0),
-            left,
-        ));
+        stages.push(FirDecimator::new(kaiser_lowpass(fp, fs, 65.0), left));
         let w = 2.0 * std::f64::consts::PI * shift_hz / in_rate;
         Self {
             in_rate,
@@ -250,5 +247,51 @@ mod tests {
         }
         let f = acc.arg() / (2.0 * std::f64::consts::PI) * fo;
         assert!((f - 0.3e6).abs() < 2e3, "{f}");
+    }
+
+    /// A tone `f` native rates from the channel, through the whole front end: its level in dB.
+    fn level_db(bw: f64, decimation: usize, f: f64) -> f64 {
+        let mut fe = FrontEnd::new(bw, decimation, 0.0);
+        let w = std::f64::consts::TAU * f / decimation as f64;
+        let x: Vec<C32> = (0..decimation * 400)
+            .map(|i| {
+                let a = w * i as f64;
+                C32::new(a.cos() as f32, a.sin() as f32)
+            })
+            .collect();
+        let mut out = Vec::new();
+        fe.process(&x, &mut out);
+        let tail = &out[200..];
+        let p = tail.iter().map(|v| f64::from(v.norm_sqr())).sum::<f64>() / tail.len() as f64;
+        10.0 * p.log10()
+    }
+
+    #[test]
+    fn neighbours_do_not_fold_onto_the_channel() {
+        // the decimations of the HackRF and of the RTL-SDR (2.4 Msps); 25, 105 and 21 are left
+        // for the last stage at 1600, 420 and 168 or 84
+        for (bw, d) in [
+            (0.005, 1600),
+            (0.005, 420),
+            (0.0125, 640),
+            (0.0125, 168),
+            (0.025, 84),
+            (0.05, 42),
+            (0.0625, 128),
+            (2.0, 4),
+            (1.0, 7),
+        ] {
+            for f in [0.0, 0.2, -0.41] {
+                let l = level_db(bw, d, f);
+                assert!(l.abs() < 0.1, "{bw} MHz / {d}: {l:.1} dB at {f}");
+            }
+            // what folds onto the channel: within 0.416 of a multiple of the native rate
+            for f in [0.59f64, -0.6, 0.75, 1.0, -1.3, 1.4, 1.6, 3.0] {
+                if f.abs() < d as f64 / 2.0 {
+                    let l = level_db(bw, d, f);
+                    assert!(l < -60.0, "{bw} MHz / {d}: {l:.1} dB at {f}");
+                }
+            }
+        }
     }
 }
