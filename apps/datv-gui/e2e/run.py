@@ -8,10 +8,11 @@
 
 Both are copied into one folder, as in a release package: the application finds the receivers beside
 itself. Linux needs WebKitWebDriver (Ubuntu: webkitgtk-webdriver, before 26.04 webkit2gtk-driver);
-Windows msedgedriver of the version of its WebView2, in the folder EDGEWEBDRIVER names or the PATH.
+on Windows the msedgedriver of the WebView2's own version is downloaded from Microsoft.
 As an administrator, Windows also needs the registry value that .github/workflows/gui.yml sets.
 """
 
+import io
 import json
 import os
 import pathlib
@@ -22,9 +23,11 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 WINDOWS = os.name == "nt"
 DEBUG_PORT = 9333
+DRIVERS = "https://msedgedriver.microsoft.com"
 ADDRESS = "http://127.0.0.1:4444"
 CARD = "//li[@class='card'][h2='datv-fake-rx']"
 FIRST = "(//li[@class='row'])[1]"
@@ -56,22 +59,45 @@ class Window:
     """The application, through the driver."""
 
     process = None
+    driver = None
+    version = None
 
     def __init__(self, program, env):
+        try:
+            self.start(program, env)
+        except BaseException:
+            self.close()
+            raise
+
+    def start(self, program, env):
         if WINDOWS:
             # started here, and not by the driver, which waits without a word if something is wrong
             debug = {"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={DEBUG_PORT}"}
             self.process = subprocess.Popen([program], env=env | debug)
             wait("the application's WebView2", self.webview)
+            # another version than the WebView2's refuses it, and the one installed beside Edge can be
+            self.start_driver(fetch_driver(self.version, pathlib.Path(program).parent), env)
             edge = {"debuggerAddress": f"127.0.0.1:{DEBUG_PORT}"}
             options = {"browserName": "webview2", "ms:edgeOptions": edge}
         else:
+            self.start_driver("WebKitWebDriver", env)
             options = {"webkitgtk:browserOptions": {"binary": program, "args": []}}
         answer = call("POST", "/session", {"capabilities": {"alwaysMatch": options}})
         self.path = "/session/" + answer["sessionId"]
 
+    def start_driver(self, program, env):
+        self.driver = subprocess.Popen([program, "--port=4444"], env=env)
+        wait("the driver", driver_ready)
+
+    def close(self):
+        """Leaves nothing of it running, however far it came."""
+        for process in (self.process, self.driver):
+            if process:
+                process.kill()
+                process.wait()
+
     def webview(self):
-        """Whether it has a page to look at. Says which version it is, for the driver has to match."""
+        """Whether it shows the application's page. Notes its version, which the driver has to match."""
         assert self.process.poll() is None, f"it ended with {self.process.returncode}"
         address = f"http://127.0.0.1:{DEBUG_PORT}/json/"
         try:
@@ -79,10 +105,11 @@ class Window:
             version = json.load(OPENER.open(address + "version", timeout=5))
         except OSError:
             return False
-        if any(p["type"] == "page" for p in pages):
-            print(version["Browser"], [p["url"] for p in pages])
-            return True
-        return False
+        pages = [p["url"] for p in pages if p["type"] == "page" and p["url"] != "about:blank"]
+        if pages:
+            print(version["Browser"], pages)
+            self.version = version["Browser"].partition("/")[2]
+        return bool(pages)
 
     def end(self):
         """Ends the application: as the Task Manager does on Windows, by its driver on Linux."""
@@ -114,14 +141,11 @@ class Window:
         call("POST", self.path + "/window", {"handle": handle})
 
 
-def start_driver(env):
-    if WINDOWS:
-        name = "msedgedriver.exe"
-        folder = os.environ.get("EDGEWEBDRIVER")
-        name = os.path.join(folder, name) if folder else name
-    else:
-        name = "WebKitWebDriver"
-    return subprocess.Popen([name, "--port=4444"], env=env)
+def fetch_driver(version, folder):
+    """Microsoft's msedgedriver of this version, for the x64 processor this test runs on."""
+    with urllib.request.urlopen(f"{DRIVERS}/{version}/edgedriver_win64.zip", timeout=90) as answer:
+        archive = zipfile.ZipFile(io.BytesIO(answer.read()))
+    return archive.extract("msedgedriver.exe", folder)
 
 
 def count(program):
@@ -181,16 +205,13 @@ def main():
             "TAURI_WEBVIEW_AUTOMATION": "true",
         }
         env.pop("DATVTOOLS_DIR", None)
-        driver = start_driver(env)
+        app = Window(str(program), env)
         try:
-            wait("the driver", driver_ready)
-            app = Window(str(program), env)
             use(app, lambda: count(fake))
             app.end()
             wait("the receivers stop with the application", lambda: count(fake) == 0)
         finally:
-            driver.kill()
-            driver.wait()
+            app.close()
 
 
 if __name__ == "__main__":
