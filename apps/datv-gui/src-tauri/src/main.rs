@@ -10,6 +10,7 @@
 mod settings;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use datv_supervisor::{args, tools, Event, LogLine, Radio, Receiver, Supervisor, Tool};
@@ -33,6 +34,8 @@ struct App {
     settings_file: PathBuf,
     /// Why the settings could not be read, until they are saved again.
     settings_error: Mutex<Option<String>>,
+    /// Whether the user is being asked to stop the receivers.
+    asking: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -221,6 +224,10 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         app.exit(0);
         return;
     }
+    // the taskbar can ask again to close the window while the question is open
+    if state.asking.swap(true, Ordering::Relaxed) {
+        return;
+    }
     window
         .dialog()
         .message("Receivers are running. Closing this window stops them.")
@@ -232,6 +239,7 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         ))
         .parent(window)
         .show(move |quit| {
+            app.state::<App>().asking.store(false, Ordering::Relaxed);
             if quit {
                 app.exit(0);
             }
@@ -258,6 +266,7 @@ fn main() {
                 settings: Mutex::new(settings),
                 settings_file,
                 settings_error: Mutex::new(error),
+                asking: AtomicBool::new(false),
             });
             Ok(())
         })

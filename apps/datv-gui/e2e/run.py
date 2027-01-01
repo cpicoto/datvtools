@@ -12,6 +12,7 @@ on Windows the msedgedriver of the WebView2's own version is downloaded from Mic
 As an administrator, Windows also needs the registry value that .github/workflows/gui.yml sets.
 """
 
+import ctypes
 import io
 import json
 import os
@@ -158,6 +159,30 @@ def count(program):
     return len(found.stdout.split())
 
 
+def windows(title):
+    """Windows' handles of the top windows with this title."""
+    find = ctypes.windll.user32.FindWindowExW
+    find.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+    find.restype = ctypes.c_void_p
+    found = []
+    while handle := find(None, found[-1] if found else None, None, title):
+        found.append(handle)
+    return found
+
+
+def close_twice():
+    """Closing twice, as the taskbar can, asks once."""
+    (window,) = windows("datvtools receivers")
+    close = ctypes.windll.user32.PostMessageW
+    close.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+    wm_close = 0x10
+    close(window, wm_close, 0, 0)
+    wait("it asks before it closes", lambda: windows("Stop the receivers?"))
+    close(window, wm_close, 0, 0)
+    time.sleep(2)
+    assert len(windows("Stop the receivers?")) == 1, "it asks once"
+
+
 def driver_ready():
     try:
         call("GET", "/status")
@@ -208,6 +233,8 @@ def main():
         app = Window(str(program), env)
         try:
             use(app, lambda: count(fake))
+            if WINDOWS:
+                close_twice()
             app.end()
             wait("the receivers stop with the application", lambda: count(fake) == 0)
         finally:
