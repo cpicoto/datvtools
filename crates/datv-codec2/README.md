@@ -17,8 +17,8 @@ and is not ported.
   signal in every second, in some seconds of 1300 bit/s 46 to 60 dB. `tests/reference.rs` checks each mode against
   the C decoder's output.
 
-Licence: these two files are LGPL-2.1-only as the original ([LICENSE-LGPL-2.1](LICENSE-LGPL-2.1)), whose section 3 allows
-use in a GPL program. The rest is GPL-3.0-or-later.
+Licence: as source, these two files are LGPL-2.1-only like the original ([LICENSE-LGPL-2.1](LICENSE-LGPL-2.1)). Compiled
+into the programs they are under the GPL, version 3 or later, by section 3 of that licence. The rest is GPL-3.0-or-later.
 
 ## In the transport stream
 

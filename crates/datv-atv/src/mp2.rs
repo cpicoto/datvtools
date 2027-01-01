@@ -122,11 +122,13 @@ impl Mp2Encoder {
 
     /// Takes samples (1.0 = full scale), appends the finished frames to `out`.
     pub fn feed(&mut self, x: &[f32], out: &mut Vec<Vec<u8>>) {
-        self.waiting.extend_from_slice(x);
-        while self.waiting.len() >= FRAME {
-            let frame: Vec<f32> = self.waiting.drain(..FRAME).collect();
-            out.push(self.frame(&frame));
+        let mut waiting = std::mem::take(&mut self.waiting);
+        waiting.extend_from_slice(x);
+        let mut frames = waiting.chunks_exact(FRAME);
+        for f in &mut frames {
+            out.push(self.frame(f));
         }
+        self.waiting = frames.remainder().to_vec();
     }
 
     /// The 32 subbands, 36 samples each.

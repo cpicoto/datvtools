@@ -5,7 +5,7 @@
 
 use datv_codec2::gen::{pmt, table, Transmission, PMT_PID, VOICE_PID};
 use datv_codec2::{Unit, VoiceToMp2};
-use datv_ts::section_crc_valid;
+use datv_ts::{crc32_mpeg2, section_crc_valid};
 
 const VOICE: &[u8] = include_bytes!("data/3200.bit");
 const MP2_TICKS: u64 = 2160;
@@ -215,4 +215,79 @@ fn a_mode_without_a_decoder_is_silent() {
         p[19] = 8;
     }
     assert!(sound(&convert(&ts)).is_empty());
+}
+
+/// Changes the section in a packet made by `table` and its checksum.
+fn change(p: &mut [u8], f: impl FnOnce(&mut [u8])) {
+    let end = 5 + 3 + usize::from(p[7]) - 4;
+    f(&mut p[5..end]);
+    let crc = crc32_mpeg2(&p[5..end]);
+    p[end..end + 4].copy_from_slice(&crc.to_be_bytes());
+}
+
+#[test]
+fn tables_behind_an_adaptation_field_count() {
+    let v = voice();
+    let plain = transmission(&v).stream(0);
+    let mut ts = plain.clone();
+    for p in ts
+        .chunks_mut(188)
+        .filter(|p| [0, PMT_PID].contains(&pid(p)))
+    {
+        // 6 bytes of it, and 2 of an earlier section
+        p.copy_within(5..180, 13);
+        p[3] |= 0x20;
+        p[4..13].copy_from_slice(&[5, 0, 255, 255, 255, 255, 2, 0xAA, 0xBB]);
+    }
+    let out = convert(&ts);
+    steady(&sound(&out), 900_000);
+    assert_eq!(sound(&out).len(), frames(384));
+    let of = |ts: &[u8]| -> Vec<u8> {
+        let p = ts.chunks(188).find(|p| pid(p) == PMT_PID);
+        p.expect("a program map").to_vec()
+    };
+    let (got, want) = (of(&out), of(&convert(&plain)));
+    assert_eq!(got[4..13], of(&ts)[4..13]);
+    assert_eq!(got[13..], want[5..180]);
+}
+
+#[test]
+fn tables_for_later_change_nothing() {
+    let v = voice();
+    let plain = transmission(&v).stream(0);
+    let mut later = table(PMT_PID, 0, &pmt(false));
+    change(&mut later, |s| s[5] &= 0xFE);
+    let mut ts = Vec::new();
+    for unit in plain.chunks(752) {
+        ts.extend_from_slice(&unit[..3 * 188]);
+        ts.extend_from_slice(&later);
+        ts.extend_from_slice(&unit[3 * 188..]);
+    }
+    assert_eq!(sound(&convert(&ts)).len(), frames(384));
+    assert!(convert(&ts).chunks(188).any(|p| p == later));
+}
+
+/// `--auto` goes on to another signal, which has other things on the same PIDs.
+#[test]
+fn the_next_signal_stays_as_it_is() {
+    let v = voice();
+    let first = transmission(&v).stream(0);
+    let mut video = vec![0x55; 3 * 188];
+    for (i, p) in video.chunks_mut(188).enumerate() {
+        let start = if i == 0 { 0x40 } else { 0 };
+        p[..4].copy_from_slice(&[0x47, start | 6, 0x42, 0x10 | i as u8]);
+    }
+    video[4..8].copy_from_slice(&[0, 0, 1, 0xE0]);
+    // before its tables
+    let mut ts = first.clone();
+    ts.extend(&video);
+    assert!(convert(&ts).ends_with(&video));
+    // with a program table that has the old PMT PID, whatever the PID of the voice has
+    let mut pat = table(0, 0, &datv_codec2::gen::pat());
+    change(&mut pat, |s| s[4] += 1);
+    let mut ts = first;
+    ts.extend(pat);
+    let rest = video[188..].to_vec();
+    ts.extend(&rest);
+    assert!(convert(&ts).ends_with(&rest));
 }

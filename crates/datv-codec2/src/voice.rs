@@ -37,6 +37,8 @@ pub struct VoiceToMp2 {
 
 /// A program of the PAT, with the voice in it.
 struct Program {
+    /// Transport stream and program number: others are another signal's.
+    id: [u8; 4],
     pmt_pid: u16,
     voices: Vec<Voice>,
 }
@@ -60,13 +62,16 @@ impl VoiceToMp2 {
         if p[0] != 0x47 {
             out.extend_from_slice(p);
         } else if pid == 0 {
-            if let Some(s) = section(p, 0) {
+            if let Some((_, s)) = section(p, 0) {
                 self.programs_from(s);
             }
             out.extend_from_slice(p);
         } else if let Some(g) = self.programs.iter_mut().find(|g| g.pmt_pid == pid) {
-            let converted = section(p, 2).and_then(convert_pmt);
-            if let Some((s, pids)) = converted {
+            let converted = section(p, 2).and_then(|(at, s)| {
+                let (new, pids) = convert_pmt(s)?;
+                Some((at, s.len(), new, pids))
+            });
+            if let Some((at, old, s, pids)) = converted {
                 g.voices.retain(|v| pids.contains(&v.pid));
                 for pid in pids {
                     if !g.voices.iter().any(|v| v.pid == pid) {
@@ -75,8 +80,12 @@ impl VoiceToMp2 {
                 }
                 if !g.voices.is_empty() {
                     let mut q = [0xFF; PACKET];
-                    q[..5].copy_from_slice(&p[..5]);
-                    q[5..5 + s.len()].copy_from_slice(&s);
+                    q[..at].copy_from_slice(&p[..at]);
+                    let end = at + s.len();
+                    q[at..end].copy_from_slice(&s);
+                    // what follows moves up, as the new table is never longer
+                    let rest = &p[at + old..];
+                    q[end..end + rest.len()].copy_from_slice(rest);
                     out.extend_from_slice(&q);
                     return;
                 }
@@ -95,18 +104,23 @@ impl VoiceToMp2 {
     }
 
     fn programs_from(&mut self, pat: &[u8]) {
-        let pids: Vec<u16> = pat[8..pat.len() - 4]
+        let programs: Vec<([u8; 4], u16)> = pat[8..pat.len() - 4]
             .as_chunks::<4>()
             .0
             .iter()
             // program 0 is the network information
             .filter(|e| e[..2] != [0, 0])
-            .map(|e| u16::from(e[2] & 0x1F) << 8 | u16::from(e[3]))
+            .map(|e| {
+                let pmt_pid = u16::from(e[2] & 0x1F) << 8 | u16::from(e[3]);
+                ([pat[3], pat[4], e[0], e[1]], pmt_pid)
+            })
             .collect();
-        self.programs.retain(|g| pids.contains(&g.pmt_pid));
-        for pmt_pid in pids {
+        self.programs
+            .retain(|g| programs.contains(&(g.id, g.pmt_pid)));
+        for (id, pmt_pid) in programs {
             if !self.programs.iter().any(|g| g.pmt_pid == pmt_pid) {
                 self.programs.push(Program {
+                    id,
                     pmt_pid,
                     voices: Vec::new(),
                 });
@@ -115,16 +129,28 @@ impl VoiceToMp2 {
     }
 }
 
-/// The section of `table` that starts right behind the header of the packet and ends in it. At
-/// least 12 bytes, checksum tested.
-fn section(p: &[u8; PACKET], table: u8) -> Option<&[u8]> {
-    // starts a section, no transport error, payload only, section at once
-    if p[1] & 0xC0 != 0x40 || p[3] >> 4 != 1 || p[4] != 0 || p[5] != table {
+/// The first section that starts in the packet, and where, if it is of `table`, ends in the
+/// packet and is in force. At least 12 bytes, checksum tested.
+fn section(p: &[u8; PACKET], table: u8) -> Option<(usize, &[u8])> {
+    // starts a section, no transport error, not scrambled, has a payload
+    if p[1] & 0xC0 != 0x40 || p[3] & 0xD0 != 0x10 {
         return None;
     }
-    let end = 8 + (usize::from(p[6] & 0x0F) << 8 | usize::from(p[7]));
-    let s = p.get(5..end)?;
-    (s.len() >= 12 && section_crc_valid(s)).then_some(s)
+    let adaptation = if p[3] & 0x20 != 0 {
+        1 + usize::from(p[4])
+    } else {
+        0
+    };
+    let pointer = 4 + adaptation;
+    let at = pointer + 1 + usize::from(*p.get(pointer)?);
+    let head = p.get(at..at + 6)?;
+    // the last bit says that it applies now, not later
+    if head[0] != table || head[5] & 1 == 0 {
+        return None;
+    }
+    let end = at + 3 + (usize::from(head[1] & 0x0F) << 8 | usize::from(head[2]));
+    let s = p.get(at..end)?;
+    (s.len() >= 12 && section_crc_valid(s)).then_some((at, s))
 }
 
 /// The PMT with MP2 in the place of Codec 2, and the PIDs where it was.
@@ -178,6 +204,8 @@ struct Voice {
     counter: u8,
     /// The last packet received; a transmitter may send one twice.
     last: [u8; PACKET],
+    /// Another kind of stream came on the PID: a new signal, whose tables are still to come.
+    other: bool,
     talk: Option<Talk>,
     /// The mode that could not be decoded, so that it is said once.
     refused: Option<u8>,
@@ -208,6 +236,7 @@ impl Voice {
             pid,
             counter: 15,
             last: [0; PACKET],
+            other: false,
             talk: None,
             refused: None,
             upsampler: Upsampler::new(),
@@ -216,6 +245,14 @@ impl Voice {
     }
 
     fn packet(&mut self, p: &[u8; PACKET], out: &mut Vec<u8>) {
+        if let Some(id) = pes_stream(p) {
+            self.other = id != 0xBD;
+        }
+        if self.other {
+            self.talk = None;
+            out.extend_from_slice(p);
+            return;
+        }
         match p[3] >> 4 & 3 {
             // no payload: a clock reference. It repeats the counter of the packet before it.
             2 => {
@@ -326,6 +363,22 @@ impl Voice {
 /// Ticks of a time stamp in so many output samples. Exact for whole codec and MP2 frames.
 fn ticks(samples: usize) -> i64 {
     samples as i64 * 90 / 48
+}
+
+/// The stream ID of the PES packet that starts in this packet.
+fn pes_stream(p: &[u8; PACKET]) -> Option<u8> {
+    if p[1] & 0xC0 != 0x40 || p[3] & 0xD0 != 0x10 {
+        return None;
+    }
+    let at = if p[3] & 0x20 != 0 {
+        5 + usize::from(p[4])
+    } else {
+        4
+    };
+    match p.get(at..at + 4)? {
+        [0, 0, 1, id] => Some(*id),
+        _ => None,
+    }
 }
 
 /// The time stamp and the data of a PES packet of private stream 1.

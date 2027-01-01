@@ -64,9 +64,10 @@ the tuner driver also Copyright (C) 2013 Mauro Carvalho Chehab, from the Linux k
 
 The decoder for Codec 2 voice (`crates/datv-codec2`, `codec.rs` and `tables.rs`) is a Rust port of the
 decoder of [Codec 2](https://github.com/drowe67/codec2) at commit 19e36ba, Copyright (C) David Rowe and the
-Codec 2 contributors. These two files stay under its licence, LGPL-2.1-only
-([LICENSE-LGPL-2.1](crates/datv-codec2/LICENSE-LGPL-2.1)); section 3 of that licence allows their use in these
-GPL programs.
+Codec 2 contributors. As source, these two files stay under its licence, LGPL-2.1-only
+([LICENSE-LGPL-2.1](crates/datv-codec2/LICENSE-LGPL-2.1)). The copy of them that is compiled into the programs is
+under the GNU General Public License, version 3 or later, like the rest of the programs: section 3 of the LGPL 2.1
+gives that choice.
 
 ## Other components
 

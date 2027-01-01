@@ -11,6 +11,7 @@ use std::process::{Command, Output};
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_datv-rtlsdr-rx"))
         .args(args)
+        .env_remove("RUST_LOG")
         .output()
         .expect("run datv-rtlsdr-rx")
 }
