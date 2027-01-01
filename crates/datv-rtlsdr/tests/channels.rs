@@ -125,6 +125,57 @@ fn dvbt2_62_khz() {
     receives(0.0625, &common::dvbt2(0.0625, 7.0), "DVB-T2", 7.0);
 }
 
+/// The narrowest, as far off as two radios can be at 1265 MHz, and with the radio tuned to the middle
+/// of it. With `--bw` the receiver sees after 2 s where it is.
+#[test]
+fn very_narrow_and_far_off() {
+    for (bw, off, seconds) in [
+        (0.0125, -16_500.0, 24.0),
+        (0.03125, 15_000.0, 11.0),
+        (0.05, 0.0, 7.0),
+    ] {
+        let channel = common::dvbt2(bw, seconds);
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("cap.cu8");
+        record(&path, &[(&channel, off, 15.0)], seconds);
+        for asked in [Some(bw), None] {
+            let (ts, st) = decode(&path, asked);
+            let what = format!("{bw} MHz, asked for {asked:?}: {st:?}");
+            assert!(st.ts_locked && st.standard == "DVB-T2", "{what}");
+            assert_eq!((st.bandwidth_mhz, st.bad_packets), (bw, 0), "{what}");
+            assert!((st.hardware.cfo_hz - off).abs() < 0.01 * bw * 1e6, "{what}");
+            assert!(ts.len() / 188 > 30, "{} packets, {what}", ts.len() / 188);
+        }
+    }
+}
+
+#[test]
+fn dvbt_25_khz() {
+    receives(0.025, &common::dvbt(0.025, 24.0, "NARROW"), "DVB-T", 24.0);
+}
+
+/// Of two very narrow channels within what is accepted, the nearer one is received, though it is
+/// the weaker.
+#[test]
+fn the_nearest_very_narrow_channel() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let path = dir.path().join("cap.cu8");
+    let (near, far) = (common::dvbt2(0.0125, 24.0), common::dvbt2(0.0125, 24.0));
+    record(
+        &path,
+        &[(&near, 1_000.0, 13.0), (&far, -14_000.0, 20.0)],
+        24.0,
+    );
+    for asked in [Some(0.0125), None] {
+        let (_, st) = decode(&path, asked);
+        assert!(st.ts_locked && st.bad_packets == 0, "{asked:?}: {st:?}");
+        assert!(
+            (st.hardware.cfo_hz - 1_000.0).abs() < 100.0,
+            "{asked:?}: {st:?}"
+        );
+    }
+}
+
 /// A stronger signal beside the one asked for is listed and left alone.
 #[test]
 fn only_the_frequency_asked_for() {

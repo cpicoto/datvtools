@@ -18,7 +18,7 @@ What differs from [`datv-hackrf-rx`](../datv-hackrf-rx):
 
 | | `datv-rtlsdr-rx` | `datv-hackrf-rx` |
 | --- | --- | --- |
-| Channels | 62.5 to 667 kHz, 1 to 2 MHz | the same, and up to 8 MHz |
+| Channels | 12.5 to 667 kHz, 1 to 2 MHz | the same, and up to 8 MHz |
 | Frequency | 28.8 to 1766 MHz | 1 MHz to 6 GHz |
 | Gain | `--gain` -21 to 49.6 dB; left out, it follows the input level | `--lna`, `--vga`, `--amp` |
 | `--offset-khz` | 0: there is no DC spike | 1750 |

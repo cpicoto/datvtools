@@ -94,12 +94,15 @@ const FINE: Search = Search {
     widths_mhz: &[&VERY_NARROW_MHZ],
     no_pieces: true,
 };
-/// The surroundings of the frequency looked at for those, each way: the widest, as far off as is
-/// accepted, with noise beside it.
-const FINE_REACH_MHZ: f64 = 0.075;
-/// How far from that frequency one of them may be: as far as at 62.5 kHz, which two radios can be
-/// apart. Others are not reported: next to it there may be any number of voice channels.
-pub(crate) const VERY_NARROW_OFF_MHZ: f64 = 0.005;
+/// What is looked at beyond the farthest centre, each way: half the widest of them, and noise.
+const FINE_MARGIN_MHZ: f64 = 0.035;
+
+/// How far from `freq_mhz` (MHz) a very narrow channel may be: as far as two radios can be apart
+/// (13 ppm were measured), at least as far as at 62.5 kHz and at most as far as a wide one. Others are
+/// not reported: next to it there may be any number of voice channels.
+pub(crate) fn very_narrow_off_mhz(freq_mhz: f64) -> f64 {
+    (14e-6 * freq_mhz).clamp(0.005, 0.05)
+}
 /// Widest bins for them.
 const FINE_BIN_HZ: f64 = 150.0;
 /// A channel must cover this many bins to be told from a carrier and centred.
@@ -541,15 +544,16 @@ impl SignalFinder {
         }
     }
 
-    /// Looks for the very narrow channels ([`VERY_NARROW_MHZ`]) too, only on `freq_mhz` (up to 5 kHz
-    /// off).
+    /// Looks for the very narrow channels ([`VERY_NARROW_MHZ`]) too, only on `freq_mhz` (up to
+    /// 14 ppm off, 5 kHz at least).
     pub fn near(mut self, freq_mhz: f64) -> Self {
         let (rate_hz, center_mhz) = self.analyzer.band();
         let n = ((rate_hz / FINE_BIN_HZ) as usize)
             .max(64)
             .next_power_of_two();
         let a = SpectrumAnalyzer::with_frames(n, self.share * n, rate_hz, center_mhz, 0.0, 0.0);
-        let a = a.showing(freq_mhz - FINE_REACH_MHZ, freq_mhz + FINE_REACH_MHZ);
+        let reach = very_narrow_off_mhz(freq_mhz) + FINE_MARGIN_MHZ;
+        let a = a.showing(freq_mhz - reach, freq_mhz + reach);
         self.fine = Some((a, freq_mhz));
         self
     }
@@ -619,7 +623,7 @@ impl SignalFinder {
             let usable_mhz = s.span_mhz;
             let new: Vec<Signal> = detect_as(&s, usable_mhz, &FINE)
                 .into_iter()
-                .filter(|n| (n.centre_mhz - freq_mhz).abs() <= VERY_NARROW_OFF_MHZ)
+                .filter(|n| (n.centre_mhz - freq_mhz).abs() <= very_narrow_off_mhz(freq_mhz))
                 // a stretch of a wider signal is not one
                 .filter(|n| !found.iter().any(|f| overlap(f, n)))
                 .collect();

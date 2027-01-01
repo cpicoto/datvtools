@@ -117,7 +117,7 @@ is the channel being received:
 With `--auto`, `frequency_mhz` is always the frequency asked for (`cfo_hz` says how
 far off the signal is). While it scans, `standard` is `"searching"` and `bandwidth_mhz` is `0`; the
 other channel fields are empty. While it tries or decodes a signal, they are that signal's.
-`signals` still lists every signal in the input, also those on other frequencies (those below 62.5 kHz only within 5 kHz of it). `radio_rate` and `filter_hz` change with it.
+`signals` still lists every signal in the input, also those on other frequencies (those below 62.5 kHz only within 14 ppm of it, or 5 kHz if that is more). `radio_rate` and `filter_hz` change with it.
 
 ### `hardware`
 

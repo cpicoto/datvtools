@@ -56,12 +56,13 @@ In `datv-pluto-rx` they apply too. It samples at 4.57 Msps for all narrow channe
 
 ##### 12.5 to 50 kHz
 
-`datv-hackrf-rx` also takes `0.0125`, `0.025`, `0.03125` and `0.05` (12.5, 25, 31.25 and 50 kHz; any value within
-0.5 kHz of one of them names it), as DVB-T and DVB-T2 at the same 8/7 of the width. The other receivers refuse them. They
+`datv-hackrf-rx` and `datv-rtlsdr-rx` also take `0.0125`, `0.025`, `0.03125` and `0.05` (12.5, 25, 31.25 and 50 kHz; any value within
+0.5 kHz of one of them names it), as DVB-T and DVB-T2 at the same 8/7 of the width. `datv-pluto-rx` refuses them. They
 were tested with generated signals only, and the tezuka firmware did not send them when this was written.
 
-- **Off frequency.** The radio's samples show where the signal is, and the receiver goes there: up to 5 kHz off, in every one
-  of these widths. That is 4 ppm at 1262 MHz and 11 ppm at 435 MHz; if two radios are farther apart, set `--ppm` as above.
+- **Off frequency.** The radio's samples show where the signal is, and the receiver goes there: up to 14 ppm off (17.7 kHz at 1262 MHz,
+  6.1 kHz at 435 MHz; 5 kHz at least), in every one of these widths. If two radios are farther apart, set `--ppm` as above.
+  That is more than such a channel is wide: of several that near, the one nearest to `--freq` is received.
   With `--bw` this takes 2 s, during which nothing is decoded; `--auto` knows it from the scan.
 - **It is slow.** A DVB-T2 frame lasts up to 5 s at 12.5 kHz and 2.5 s at 25 kHz, and the transport stream comes a
   frame at a time. DVB-T2 locks after one or two frames; DVB-T takes 23 to 31 s at 12.5 kHz and half that at 25 kHz.
@@ -95,7 +96,8 @@ In `datv-hackrf-rx` (the first receiver to have it):
   signals. How a signal is decoded does not change.
 - **What it finds.** Blocks with the flat top and steep edges of OFDM, as wide as a channel of
   0.0625, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 1.7, 2, 2.5, 3, 4, 5, 6, 7 or 8 MHz; in
-  `datv-hackrf-rx` also 0.0125, 0.025, 0.03125 and 0.05 MHz, but those only within 5 kHz of `--freq`. Other
+  `datv-hackrf-rx` and `datv-rtlsdr-rx` also 0.0125, 0.025, 0.03125 and 0.05 MHz, but those only within 14 ppm of `--freq`
+  (5 kHz at least). Other
   bandwidths need `--bw`. All it finds is in the `signals` of the status
   ([STATUS.md](STATUS.md)), with or without `--auto`.
   Analogue television is told from them by its sync pulses, and goes first: see Analogue FM-ATV and

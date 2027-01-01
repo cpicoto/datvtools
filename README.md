@@ -35,7 +35,7 @@ share one command-line shape and one output contract:
 | `datv-pluto-rx` | Pluto+ and ADALM-Pluto, with the I/Q daemon of their firmware on | This program, from I/Q read over the network (DVB-T and DVB-T2, 1 to 8 MHz, and narrow channels of 62.5 to 667 kHz; analogue FM-ATV and AM-ATV) | New ([bins/datv-pluto-rx](bins/datv-pluto-rx)) |
 | `datv-b210-rx` | Ettus USRP B210 | This program | Planned; the driver choice is open |
 | `datv-hides-rx` | HiDes HV-110 / HV-120 | The receiver, which outputs HDMI only (the tool would tune and monitor it over its serial port) | Protocol code exists; the tool is planned |
-| `datv-rtlsdr-rx` | RTL-SDR with an R820T, R820T2, R860 or R828D tuner | This program (DVB-T and DVB-T2, 1 to 2 MHz, and narrow channels of 62.5 to 667 kHz; analogue AM-ATV in coarse black and white, without sound) | New ([bins/datv-rtlsdr-rx](bins/datv-rtlsdr-rx)) |
+| `datv-rtlsdr-rx` | RTL-SDR with an R820T, R820T2, R860 or R828D tuner | This program (DVB-T and DVB-T2, 1 to 2 MHz, and narrow channels of 12.5 to 667 kHz; analogue AM-ATV in coarse black and white, without sound) | New ([bins/datv-rtlsdr-rx](bins/datv-rtlsdr-rx)) |
 
 `datv-fake-rx` takes the HackRF receiver's flags and prints generated status, with no
 radio, for testing whatever drives the receivers. It is not shipped.

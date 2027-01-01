@@ -52,7 +52,7 @@ pub(crate) fn is_narrow(bw: f64) -> bool {
     narrow_channel(bw).is_some() || is_very_narrow(bw)
 }
 
-/// 12.5 to 50 kHz: only a HackRF takes them. Two radios can be farther apart than the demodulators
+/// 12.5 to 50 kHz: not every radio takes them ([`Input::very_narrow`]). Two radios can be farther apart than the demodulators
 /// follow in them, so the front end is moved to where the signal is seen.
 pub(crate) fn is_very_narrow(bw: f64) -> bool {
     very_narrow_channel(bw).is_some()
@@ -735,16 +735,11 @@ impl HackRfDvbt {
             let usable = f64::from(tune.filter_hz) / 1e6;
             let mut finder = SignalFinder::sparse(radio_rate, center_mhz, usable);
             let mut chain = Chain::dvb(fe, None, demods);
-            if let (true, Chain::Dvb(d)) = (is_very_narrow(bw), &mut chain) {
+            if is_very_narrow(bw) {
                 finder = finder.near(settings.frequency_mhz);
-                d.follow = Some(Follow {
-                    frequency_mhz: settings.frequency_mhz,
-                    standard,
-                    decimation: settings.decimation(),
-                    radio_rate,
-                    offset_hz: offset,
-                    at_hz: 0.0,
-                    before: None,
+                let d = settings.decimation();
+                chain.set_follow(settings.frequency_mhz, standard, move |at_hz| {
+                    Fe::for_radio(bw, d, radio_rate, offset - at_hz)
                 });
             }
             (chain, Some(finder))
@@ -841,17 +836,22 @@ impl HackRfDvbt {
             let atv = AtvChain::new(&settings, &c).map_err(HackRfError::Usb)?;
             (Chain::Atv(Box::new(atv)), None)
         } else {
-            if !bandwidth_ok(bw) {
+            if !bandwidth_ok(bw) && !(is_very_narrow(bw) && input.very_narrow()) {
                 return Err(HackRfError::Usb(format!("no channel is {bw} MHz wide")));
             }
             let standard = settings.effective_standard().map_err(HackRfError::Usb)?;
             let offset_hz = (c.center_mhz - settings.frequency_mhz) * 1e6;
             let fe = Fe::for_capture(bw, c.rate_hz, offset_hz);
             let demods = Demods::new(standard, bw, settings.low_priority, tag);
-            (
-                Chain::dvb(fe, Some(DcBlock::new(c.rate_hz)), demods),
-                Some(SignalFinder::sparse(c.rate_hz, c.center_mhz, usable)),
-            )
+            let mut finder = SignalFinder::sparse(c.rate_hz, c.center_mhz, usable);
+            let mut chain = Chain::dvb(fe, Some(DcBlock::for_channel(c.rate_hz, bw)), demods);
+            if is_very_narrow(bw) {
+                finder = finder.near(settings.frequency_mhz);
+                chain.set_follow(settings.frequency_mhz, standard, move |at_hz| {
+                    Fe::for_capture(bw, c.rate_hz, offset_hz - at_hz)
+                });
+            }
+            (chain, Some(finder))
         };
         let status = Arc::new(Mutex::new(HackRfStatus {
             source: input.name(),
@@ -1348,9 +1348,8 @@ struct DvbChain {
 struct Follow {
     frequency_mhz: f64,
     standard: Standard,
-    decimation: usize,
-    radio_rate: f64,
-    offset_hz: f64,
+    /// Makes one for a signal so many Hz above that frequency.
+    front_end: Box<dyn Fn(f64) -> Fe + Send>,
     /// Where it is now, from the frequency asked for.
     at_hz: f64,
     /// Where the signal was in the result before.
@@ -1375,7 +1374,8 @@ impl DvbChain {
             .filter(|s| s.candidates.iter().any(|c| c.bandwidth_mhz == bw))
             .filter(|s| on_frequency(s, f.frequency_mhz))
             .map(|s| (s.centre_mhz - f.frequency_mhz) * 1e6)
-            .next();
+            // (there may be several: the nearest)
+            .min_by(|a, b| a.abs().total_cmp(&b.abs()));
         let before = std::mem::replace(&mut f.before, seen);
         let (Some(now), Some(before)) = (seen, before) else {
             return;
@@ -1385,7 +1385,7 @@ impl DvbChain {
         }
         tracing::info!("[{}] signal {now:.0} Hz off", self.demods.tag);
         f.at_hz = now;
-        self.fe = Fe::for_radio(bw, f.decimation, f.radio_rate, f.offset_hz - now);
+        self.fe = (f.front_end)(now);
         self.demods =
             Demods::new(f.standard, self.demods.bw, self.demods.lp, self.demods.tag).centred(now);
     }
@@ -1400,6 +1400,24 @@ impl Chain {
             nat: Vec::new(),
             follow: None,
         }))
+    }
+
+    /// Keeps the front end on the signal nearest to `frequency_mhz`.
+    fn set_follow(
+        &mut self,
+        frequency_mhz: f64,
+        standard: Standard,
+        front_end: impl Fn(f64) -> Fe + Send + 'static,
+    ) {
+        if let Chain::Dvb(d) = self {
+            d.follow = Some(Follow {
+                frequency_mhz,
+                standard,
+                front_end: Box::new(front_end),
+                at_hz: 0.0,
+                before: None,
+            });
+        }
     }
 
     /// The signals found in the radio's samples.

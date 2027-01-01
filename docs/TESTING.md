@@ -94,7 +94,7 @@ stick and its tuner in the result (the `[RTL-SDR]` line the program logs at star
 
 ### Checks
 
-H1 to H11 with `datv-rtlsdr-rx`, numbered R1 to R11, and H13 and H14 as R13 and R14, with these differences:
+H1 to H11 with `datv-rtlsdr-rx`, numbered R1 to R11, and H13 to H15 as R13 to R15, with these differences:
 
 | # | Difference |
 | --- | --- |

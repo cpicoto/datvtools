@@ -41,7 +41,7 @@ use datv_atv::detect::{detect as find_atv, Found, LOOK_SEC};
 use datv_atv::{AtvMode, AM_WIDTH_MHZ, DEFAULT_WIDTH_MHZ};
 use datv_dvbt::Complex32;
 
-use crate::detect::{Signal, SignalFinder, BANDWIDTHS_MHZ, VERY_NARROW_OFF_MHZ};
+use crate::detect::{very_narrow_off_mhz, Signal, SignalFinder, BANDWIDTHS_MHZ};
 use crate::device::{board_name, filter_above, HackRf, HackRfError, RxStream, Tune};
 use crate::receiver::{
     cf32, half_occupied_hz, i8_samples, is_1_7, is_narrow, is_very_narrow, lock, native_rate, push,
@@ -161,7 +161,7 @@ pub fn scan_tune(base: &HackRfSettings) -> Result<(HackRfSettings, Tune), String
             .filter(|&bw| bw <= room)
             .fold(LEAST_SCAN_MHZ, f64::max);
         // the noise beside it, and a signal as far off as is accepted
-        let half = 0.6 * widest + farthest_mhz(widest);
+        let half = 0.6 * widest + farthest_mhz(widest, f);
         let centre = f + s.tuning_offset_khz / 1e3;
         let reach = (centre - from.min(f - half)).max(to.max(f + half) - centre);
         let filter = filter_above(2.0 * reach * 1e6 * 1.1).min(t.filter_hz);
@@ -305,9 +305,8 @@ impl FileInput {
             ..settings.clone()
         };
         let tune = s.tune().map_err(HackRfError::Usb)?;
-        let mut file = Self::with_capture(Capture::new(&s, &tune), path, format, realtime, repeat)?;
-        file.very_narrow = true;
-        Ok(file)
+        Self::with_capture(Capture::new(&s, &tune), path, format, realtime, repeat)
+            .map(Self::with_very_narrow)
     }
 
     /// A recording taken as `capture` says.
@@ -333,6 +332,12 @@ impl FileInput {
             very_narrow: false,
             path,
         })
+    }
+
+    /// For a recording of a radio that takes the very narrow channels ([`Input::very_narrow`]).
+    pub fn with_very_narrow(mut self) -> Self {
+        self.very_narrow = true;
+        self
     }
 }
 
@@ -515,9 +520,20 @@ const DC_CUTOFF_HZ: f64 = 50.0;
 
 impl DcBlock {
     pub(crate) fn new(rate_hz: f64) -> Self {
+        Self::with_cutoff(rate_hz, DC_CUTOFF_HZ)
+    }
+
+    /// For a channel of `bw` MHz. In a very narrow one the cut must be narrower too, as the radio may
+    /// be tuned to its middle.
+    pub(crate) fn for_channel(rate_hz: f64, bw: f64) -> Self {
+        let share = if is_very_narrow(bw) { bw / 0.0625 } else { 1.0 };
+        Self::with_cutoff(rate_hz, DC_CUTOFF_HZ * share)
+    }
+
+    fn with_cutoff(rate_hz: f64, hz: f64) -> Self {
         Self {
             mean: None,
-            k: std::f64::consts::TAU * DC_CUTOFF_HZ / rate_hz,
+            k: std::f64::consts::TAU * hz / rate_hz,
         }
     }
 
@@ -571,13 +587,13 @@ fn tries(s: &Signal, wanted: Standard) -> Vec<Try> {
 /// its width; a very narrow one is brought to them.
 pub(crate) fn on_frequency(s: &Signal, frequency_mhz: f64) -> bool {
     let bw = s.candidates.first().map_or(0.0, |c| c.bandwidth_mhz);
-    (s.centre_mhz - frequency_mhz).abs() <= farthest_mhz(bw)
+    (s.centre_mhz - frequency_mhz).abs() <= farthest_mhz(bw, frequency_mhz)
 }
 
 /// See [`on_frequency`].
-fn farthest_mhz(bw: f64) -> f64 {
+fn farthest_mhz(bw: f64, frequency_mhz: f64) -> f64 {
     if is_very_narrow(bw) {
-        return VERY_NARROW_OFF_MHZ;
+        return very_narrow_off_mhz(frequency_mhz);
     }
     (0.08 * bw).min(0.05)
 }
@@ -585,8 +601,8 @@ fn farthest_mhz(bw: f64) -> f64 {
 /// Whether what is being decoded is no longer on the frequency asked for: a demodulator that
 /// loses its signal may find another beside it. The margin is for the error of the scan's
 /// measurement and for drift.
-fn off_frequency(cfo_hz: f64, bw: f64) -> bool {
-    cfo_hz.abs() > 1.2e6 * farthest_mhz(bw)
+fn off_frequency(cfo_hz: f64, bw: f64, frequency_mhz: f64) -> bool {
+    cfo_hz.abs() > 1.2e6 * farthest_mhz(bw, frequency_mhz)
 }
 
 /// The same signal, in two results.
@@ -816,7 +832,13 @@ impl AutoReceiver {
                         a.fe.process(&x, &mut nat);
                         a.demod.feed(&nat);
                         a.demod.take_packets(&mut pkts);
-                        if a.demod.locked() && off_frequency(a.demod.cfo_hz(), a.tries[a.k].0) {
+                        if a.demod.locked()
+                            && off_frequency(
+                                a.demod.cfo_hz(),
+                                a.tries[a.k].0,
+                                self.settings.frequency_mhz,
+                            )
+                        {
                             tracing::info!("[{}] now off the frequency: scanning", self.shared.tag);
                             pkts.clear();
                             self.scan()?;
@@ -886,12 +908,23 @@ impl AutoReceiver {
         let Phase::Scan(scan) = &mut self.phase else {
             return Ok(());
         };
-        let steady: Vec<Signal> = found
+        let mut steady: Vec<Signal> = found
             .iter()
             .filter(|s| on_frequency(s, self.settings.frequency_mhz))
             .filter(|s| scan.before.iter().any(|b| same(b, s)))
             .cloned()
             .collect();
+        // several very narrow channels fit in the distance accepted: the nearest first
+        let freq = self.settings.frequency_mhz;
+        let distance = |s: &Signal| {
+            let narrow = s.candidates.iter().any(|c| is_very_narrow(c.bandwidth_mhz));
+            if narrow {
+                (s.centre_mhz - freq).abs()
+            } else {
+                0.0
+            }
+        };
+        steady.sort_by(|a, b| distance(a).total_cmp(&distance(b)));
         let start = scan.marks[0];
         scan.before.clone_from(&found);
         scan.marks = [scan.marks[1], mark];
@@ -1023,7 +1056,7 @@ impl AutoReceiver {
             };
             let offset_hz = (c.center_mhz - freq) * 1e6 - at_hz;
             self.phase = Phase::Decode(Box::new(Attempt {
-                dc: DcBlock::new(c.rate_hz),
+                dc: DcBlock::for_channel(c.rate_hz, bw),
                 fe: Fe::for_capture(bw, c.rate_hz, offset_hz),
                 demod: Demods::new(standard, bw, self.settings.low_priority, self.shared.tag)
                     .centred(at_hz),
@@ -1423,7 +1456,7 @@ mod tests {
     #[test]
     fn only_the_frequency_asked_for() {
         for (bw, near, far) in [
-            (0.0125, 0.0045, 0.006),
+            (0.0125, 0.006, 0.0065),
             (0.0625, 0.0045, 0.006),
             (0.333, 0.025, 0.030),
             (2.0, 0.045, 0.060),
