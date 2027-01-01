@@ -23,6 +23,7 @@ import urllib.error
 import urllib.request
 
 WINDOWS = os.name == "nt"
+DEBUG_PORT = 9333
 ADDRESS = "http://127.0.0.1:4444"
 CARD = "//li[@class='card'][h2='datv-fake-rx']"
 FIRST = "(//li[@class='row'])[1]"
@@ -34,7 +35,7 @@ def call(method, path, body=None):
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(ADDRESS + path, data, method=method)
     try:
-        with OPENER.open(request, timeout=30) as answer:
+        with OPENER.open(request, timeout=90) as answer:
             return json.load(answer)["value"]
     except urllib.error.HTTPError as e:
         raise AssertionError(f"{method} {path}: {e.read().decode()}") from e
@@ -53,14 +54,41 @@ def wait(what, check, seconds=20):
 class Window:
     """The application, through the driver."""
 
-    def __init__(self, program):
+    process = None
+
+    def __init__(self, program, env):
         if WINDOWS:
-            edge = {"binary": program, "args": [], "webviewOptions": {}}
+            # started here, and not by the driver, which waits without a word if something is wrong
+            debug = {"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={DEBUG_PORT}"}
+            self.process = subprocess.Popen([program], env=env | debug)
+            wait("the application's WebView2", self.webview)
+            edge = {"debuggerAddress": f"127.0.0.1:{DEBUG_PORT}"}
             options = {"browserName": "webview2", "ms:edgeOptions": edge}
         else:
             options = {"webkitgtk:browserOptions": {"binary": program, "args": []}}
         answer = call("POST", "/session", {"capabilities": {"alwaysMatch": options}})
         self.path = "/session/" + answer["sessionId"]
+
+    def webview(self):
+        """Whether it has a page to look at. Says which version it is, for the driver has to match."""
+        assert self.process.poll() is None, f"it ended with {self.process.returncode}"
+        address = f"http://127.0.0.1:{DEBUG_PORT}/json/"
+        try:
+            pages = json.load(OPENER.open(address + "list", timeout=5))
+            version = json.load(OPENER.open(address + "version", timeout=5))
+        except OSError:
+            return False
+        if any(p["type"] == "page" for p in pages):
+            print(version["Browser"], [p["url"] for p in pages])
+            return True
+        return False
+
+    def end(self):
+        """Ends the application: as the Task Manager does on Windows, by its driver on Linux."""
+        if self.process:
+            self.process.kill()
+        else:
+            call("DELETE", self.path)
 
     def run(self, script):
         return call("POST", self.path + "/execute/sync", {"script": script, "args": []})
@@ -155,9 +183,9 @@ def main():
         driver = start_driver(env)
         try:
             wait("the driver", driver_ready)
-            app = Window(str(program))
+            app = Window(str(program), env)
             use(app, lambda: count(fake))
-            call("DELETE", app.path)
+            app.end()
             wait("the receivers stop with the application", lambda: count(fake) == 0)
         finally:
             driver.kill()
