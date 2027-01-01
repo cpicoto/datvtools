@@ -70,6 +70,10 @@ Below, `FREQ` and `BW` are the channel centre in MHz and the bandwidth (for exam
 | H12 | Analogue FM-ATV | With an Icom IC-905 in ATV mode, sending a colour picture and speech at low power: `datv-hackrf-rx --freq FREQ --standard fm --udp 127.0.0.1:5600`, and the player command of H4. Repeat with each of its sound subcarriers. | Within 2 s the status shows `LOCK` with the right line standard, `colour` and the subcarrier; picture and sound play for 5 minutes, in step. `drops` does not grow. Note `deviation_mhz` and `sound_deviation_khz` from `--json` in the result. |
 | H13 | Analogue AM-ATV | With an AM-ATV transmitter sending a colour picture and speech at low power, `--freq` on its picture carrier: as H12 with `--standard am`. | As H12; `cfo_hz` stays within 100 kHz. Note whether one sideband or both are sent. |
 | H14 | Finds analogue television by itself | With the signal of H12, then of H13: the same command with `--auto` in place of `--standard`. Switch the transmitter off and on again, and once to a DVB-T signal on the same frequency. | The status shows `scanning`, then within 3 s `FM-ATV` or `AM-ATV` and `LOCK`; the picture plays. After the switch-off it goes back to `scanning` within 5 s, and it follows the change to DVB-T. |
+| H15 | Channels below 62.5 kHz | With a transmitter that sends them, DVB-T2 QPSK 1/2 at 50, 31.25, 25 and 12.5 kHz: `datv-hackrf-rx --freq FREQ --bw BW --ts-out rx.ts --seconds 180`, then the same with `--auto`. Then a 2 MHz signal in place of the 12.5 kHz one while `--auto` runs. | It locks within 30 s, `bad` stays at or near 0 and the TS rate matches the transmitter's. Note `cfo_hz` and how it moves, and the highest constellation without loss. After the change it follows to 2 MHz (within 35 s). |
+
+**H15 and R15 have only been run in part** (see the changelog): with QPSK 1/2 test signals of 60 to 90 s, without the change to a 2 MHz signal and
+without higher constellations.
 
 **H11 has only been run in part** (see 0.2.0 in the changelog): not with a change of bandwidth while running, or with the bias tee.
 Note in the result whether the USB port kept up with the 18.29 Msps of the scan (`drops` while
@@ -93,7 +97,7 @@ stick and its tuner in the result (the `[RTL-SDR]` line the program logs at star
 
 ### Checks
 
-H1 to H11 with `datv-rtlsdr-rx`, numbered R1 to R11, and H13 and H14 as R13 and R14, with these differences:
+H1 to H11 with `datv-rtlsdr-rx`, numbered R1 to R11, and H13 to H15 as R13 to R15, with these differences:
 
 | # | Difference |
 | --- | --- |

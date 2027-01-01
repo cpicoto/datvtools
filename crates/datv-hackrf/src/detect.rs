@@ -24,10 +24,14 @@
 //! A block that is the weaker mirror image of another around the radio's tuning, or a much weaker
 //! copy close beside it, is left out. So is the shape of the band the radio samples.
 //!
+//! The very narrow channels ([`VERY_NARROW_MHZ`]) are looked for apart from the others, in a finer
+//! spectrum of the surroundings of one frequency ([`SignalFinder::near`]), so that they
+//! change nothing about how the others are found.
+//!
 //! The width says which bandwidth a signal has, not which standard (except 1.7 MHz, DVB-T2
 //! only): the demodulators decide that.
 
-use datv_dvbt::params::{narrow_channel, NARROW_MHZ};
+use datv_dvbt::params::{NARROW_MHZ, VERY_NARROW_MHZ};
 use datv_dvbt::Complex32;
 use serde::Serialize;
 
@@ -64,6 +68,43 @@ pub struct Signal {
 const OPENING_HZ: f64 = 18e3;
 /// Running average over the bins before anything else.
 const SMOOTH_HZ: f64 = 4e3;
+
+/// What is looked for in a spectrum, and how finely.
+struct Search {
+    opening_hz: f64,
+    smooth_hz: f64,
+    widths_mhz: &'static [&'static [f64]],
+    /// Leaves out a block with a round top and others as strong on both sides: a piece of a wider
+    /// signal that an echo has cut up. (Neighbouring channels have flat tops.)
+    no_pieces: bool,
+}
+
+/// The channels of 62.5 kHz and more.
+const USUAL: Search = Search {
+    opening_hz: OPENING_HZ,
+    smooth_hz: SMOOTH_HZ,
+    widths_mhz: &[&NARROW_MHZ, &BANDWIDTHS_MHZ],
+    no_pieces: false,
+};
+/// The very narrow ones: the narrowest is 11.9 kHz wide. (Speech on SSB is narrower than the
+/// opening.)
+const FINE: Search = Search {
+    opening_hz: 4e3,
+    smooth_hz: 600.0,
+    widths_mhz: &[&VERY_NARROW_MHZ],
+    no_pieces: true,
+};
+/// What is looked at beyond the farthest centre, each way: half the widest of them, and noise.
+const FINE_MARGIN_MHZ: f64 = 0.035;
+
+/// How far from `freq_mhz` (MHz) a very narrow channel may be: as far as two radios can be apart
+/// (13 ppm were measured), at least as far as at 62.5 kHz and at most as far as a wide one. Others are
+/// not reported: next to it there may be any number of voice channels.
+pub(crate) fn very_narrow_off_mhz(freq_mhz: f64) -> f64 {
+    (14e-6 * freq_mhz).clamp(0.005, 0.05)
+}
+/// Widest bins for them.
+const FINE_BIN_HZ: f64 = 150.0;
 /// A channel must cover this many bins to be told from a carrier and centred.
 const MIN_BINS: f64 = 16.0;
 /// Least height over both sides, dB.
@@ -93,13 +134,14 @@ pub fn occupied_hz(bandwidth_mhz: f64) -> f64 {
 }
 
 /// The bandwidths whose occupied width fits `width_hz`, measured to about `error_hz`; best first.
-fn candidates(width_hz: f64, error_hz: f64) -> Vec<Candidate> {
-    let mut c: Vec<(f64, f64)> = NARROW_MHZ
+fn candidates(width_hz: f64, error_hz: f64, search: &Search) -> Vec<Candidate> {
+    let mut c: Vec<(f64, f64)> = search
+        .widths_mhz
         .iter()
-        .chain(&BANDWIDTHS_MHZ)
+        .copied()
+        .flatten()
         .map(|&bw| {
             let occ = occupied_hz(bw);
-            debug_assert!(narrow_channel(bw).is_some() || bw >= 1.0);
             (((width_hz - occ).abs() - error_hz).max(0.0) / occ, bw)
         })
         .filter(|&(off, _)| off <= WIDTH_TOLERANCE)
@@ -315,6 +357,10 @@ impl View {
 /// `usable_mhz` is the width around the centre in which the noise is flat, that is the radio's
 /// baseband filter: the noise falls off outside it, and would look like a wide signal.
 pub fn detect(s: &Spectrum, usable_mhz: f64) -> Vec<Signal> {
+    detect_as(s, usable_mhz, &USUAL)
+}
+
+fn detect_as(s: &Spectrum, usable_mhz: f64, search: &Search) -> Vec<Signal> {
     let n = s.bins_db.len();
     if n < 64 || s.span_mhz <= 0.0 {
         return Vec::new();
@@ -335,8 +381,8 @@ pub fn detect(s: &Spectrum, usable_mhz: f64) -> Vec<Signal> {
             }
         })
         .collect();
-    let view = View::new(&lin, odd(SMOOTH_HZ, 1));
-    let w = odd(OPENING_HZ, 5);
+    let view = View::new(&lin, odd(search.smooth_hz, 1));
+    let w = odd(search.opening_hz, 5);
     let open = running(&running(&view.avg, w, |a, b| a < b), w, |a, b| a > b);
     let open: Vec<f64> = open.into_iter().map(db).collect();
     let mut sorted = open.clone();
@@ -385,7 +431,8 @@ pub fn detect(s: &Spectrum, usable_mhz: f64) -> Vec<Signal> {
             {
                 break;
             }
-            let fits = |m: &Block| !candidates((m.right - m.left) * step, 2.0 * step).is_empty();
+            let fits =
+                |m: &Block| !candidates((m.right - m.left) * step, 2.0 * step, search).is_empty();
             if let Some(m) = view.measure(a, b).filter(fits) {
                 hit = Some(m);
                 break;
@@ -418,16 +465,36 @@ pub fn detect(s: &Spectrum, usable_mhz: f64) -> Vec<Signal> {
             && centre(m).abs() < 0.03 * width
             && db(m.inside) - db(m.outside) < BAND_CONTRAST_DB
     };
+    let is_piece = |m: &Block| {
+        let width = m.right - m.left;
+        // the strongest within 1.2 widths of an edge
+        let strongest = |from: f64, to: f64| {
+            let last = open.len() as f64 - 1.0;
+            let (a, b) = (from.clamp(0.0, last), to.clamp(0.0, last));
+            open[a as usize..=b as usize]
+                .iter()
+                .copied()
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        let left = strongest(m.left - 1.2 * width, m.left - 0.15 * width);
+        let right = strongest(m.right + 0.15 * width, m.right + 1.2 * width);
+        let part = |a: f64, b: f64| {
+            let at = |f: f64| (m.left + f * width).round() as usize;
+            db(view.typical(at(a), at(b)))
+        };
+        let round = part(0.4, 0.6) - part(0.1, 0.2).max(part(0.8, 0.9)) > 0.5;
+        search.no_pieces && round && left.min(right) > db(m.inside) - 3.0
+    };
     let mut out: Vec<Signal> = found
         .iter()
-        .filter(|m| !is_ghost(m) && !is_band(m))
+        .filter(|m| !is_ghost(m) && !is_band(m) && !is_piece(m))
         .map(|m| {
             let width = (m.right - m.left) * step;
             Signal {
                 centre_mhz: round(s.center_mhz + centre(m) * step / 1e6, 6),
                 occupied_mhz: round(width / 1e6, 6),
                 level_db: round(db(m.inside) - db(m.outside), 1),
-                candidates: candidates(width, 2.0 * step),
+                candidates: candidates(width, 2.0 * step, search),
             }
         })
         .collect();
@@ -448,6 +515,10 @@ pub struct SignalFinder {
     /// Samples averaged for one result.
     period: usize,
     fed: usize,
+    /// One FFT in this many is taken.
+    share: usize,
+    /// For the very narrow channels.
+    fine: Option<(SpectrumAnalyzer, f64)>,
 }
 
 impl SignalFinder {
@@ -468,7 +539,23 @@ impl SignalFinder {
             usable_mhz,
             period: (0.25 * share as f64 * rate_hz) as usize,
             fed: 0,
+            share,
+            fine: None,
         }
+    }
+
+    /// Looks for the very narrow channels ([`VERY_NARROW_MHZ`]) too, only on `freq_mhz` (up to
+    /// 14 ppm off, 5 kHz at least).
+    pub fn near(mut self, freq_mhz: f64) -> Self {
+        let (rate_hz, center_mhz) = self.analyzer.band();
+        let n = ((rate_hz / FINE_BIN_HZ) as usize)
+            .max(64)
+            .next_power_of_two();
+        let a = SpectrumAnalyzer::with_frames(n, self.share * n, rate_hz, center_mhz, 0.0, 0.0);
+        let reach = very_narrow_off_mhz(freq_mhz) + FINE_MARGIN_MHZ;
+        let a = a.showing(freq_mhz - reach, freq_mhz + reach);
+        self.fine = Some((a, freq_mhz));
+        self
     }
 
     /// Samples per result.
@@ -484,6 +571,9 @@ impl SignalFinder {
         while !rest.is_empty() {
             let (now, later) = rest.split_at(rest.len().min(2 * (self.period - self.fed)));
             self.analyzer.feed_i8(now);
+            if let Some((f, _)) = self.fine.as_mut() {
+                f.feed_i8(now);
+            }
             found = self.advance(now.len().div_ceil(2)).or(found);
             rest = later;
         }
@@ -497,6 +587,9 @@ impl SignalFinder {
         while !rest.is_empty() {
             let (now, later) = rest.split_at(rest.len().min(self.period - self.fed));
             self.analyzer.feed_f32(now);
+            if let Some((f, _)) = self.fine.as_mut() {
+                f.feed_f32(now);
+            }
             found = self.advance(now.len()).or(found);
             rest = later;
         }
@@ -523,8 +616,26 @@ impl SignalFinder {
     }
 
     fn result(&mut self) -> Option<Vec<Signal>> {
-        self.analyzer.take().map(|s| detect(&s, self.usable_mhz))
+        let mut found = self.analyzer.take().map(|s| detect(&s, self.usable_mhz))?;
+        // (fewer: the end of the input)
+        let fine = self.fine.as_mut().filter(|(f, _)| f.frames() >= 12);
+        if let Some((s, freq_mhz)) = fine.and_then(|(f, at)| Some((f.take()?, *at))) {
+            let usable_mhz = s.span_mhz;
+            let new: Vec<Signal> = detect_as(&s, usable_mhz, &FINE)
+                .into_iter()
+                .filter(|n| (n.centre_mhz - freq_mhz).abs() <= very_narrow_off_mhz(freq_mhz))
+                // a stretch of a wider signal is not one
+                .filter(|n| !found.iter().any(|f| overlap(f, n)))
+                .collect();
+            found.extend(new);
+            found.sort_by(|a, b| b.level_db.total_cmp(&a.level_db));
+        }
+        Some(found)
     }
+}
+
+fn overlap(a: &Signal, b: &Signal) -> bool {
+    (a.centre_mhz - b.centre_mhz).abs() < (a.occupied_mhz + b.occupied_mhz) / 2.0
 }
 
 #[cfg(test)]
@@ -534,13 +645,18 @@ mod tests {
     #[test]
     fn widths_fit_their_bandwidths() {
         let of = |hz: f64| -> Vec<f64> {
-            candidates(hz, 0.0)
+            candidates(hz, 0.0, &USUAL)
                 .iter()
                 .map(|c| c.bandwidth_mhz)
                 .collect()
         };
         for &bw in NARROW_MHZ.iter().chain(&BANDWIDTHS_MHZ) {
             assert_eq!(of(occupied_hz(bw))[0], bw);
+        }
+        for bw in VERY_NARROW_MHZ {
+            assert!(of(occupied_hz(bw)).is_empty());
+            let c = candidates(occupied_hz(bw), 300.0, &FINE);
+            assert_eq!((c.len(), c[0].bandwidth_mhz), (1, bw));
         }
         // the measured widths
         assert!((occupied_hz(1.7) - 1.536e6).abs() < 1e3);

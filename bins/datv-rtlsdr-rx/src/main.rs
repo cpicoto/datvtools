@@ -46,7 +46,7 @@ struct Args {
     #[arg(long, default_value_t = 435.25)]
     freq: f64,
     /// Channel bandwidth in MHz, 1 to 2 (1.7 is DVB-T2 only), or a narrow channel:
-    /// 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667. Wider channels do not fit an RTL-SDR.
+    /// 0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667. Wider channels do not fit an RTL-SDR.
     #[arg(long, default_value_t = 2.0)]
     bw: f64,
     /// Standard: auto (search for DVB-T and DVB-T2; with --auto also for AM-ATV), t (DVB-T), t2
@@ -175,7 +175,7 @@ fn description() -> Result<serde_json::Value, datv_rx_cli::describe::UnknownFlag
     let (lowest, highest) = (*FREQUENCY_MHZ.start(), *FREQUENCY_MHZ.end());
     let extras = [
         e("freq", "MHz", Some(lowest), Some(highest)),
-        e("bw", "MHz", Some(0.0625), Some(MAX_BANDWIDTH_MHZ)),
+        e("bw", "MHz", Some(0.0125), Some(MAX_BANDWIDTH_MHZ)),
         e("gain", "dB", Some(*GAIN_DB.start()), Some(*GAIN_DB.end())),
         e(
             "atv-kbps",

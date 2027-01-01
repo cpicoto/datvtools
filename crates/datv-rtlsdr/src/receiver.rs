@@ -21,6 +21,7 @@ use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, TrySendError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use datv_dvbt::params::very_narrow_channel;
 use datv_hackrf::atv::AtvMode;
 use datv_hackrf::detect::occupied_hz;
 use datv_hackrf::{
@@ -56,8 +57,8 @@ const RADIO_LOST: &str = "the RTL-SDR stopped sending samples (unplugged?)";
 pub struct RtlSettings {
     /// Channel centre (MHz).
     pub frequency_mhz: f64,
-    /// Channel bandwidth (MHz): 1 to 2, or a narrow channel: 0.0625, 0.125, 0.25, 0.333, 0.5 or
-    /// 0.667. Not used when the bandwidth is to be found.
+    /// Channel bandwidth (MHz): 1 to 2, or a narrow channel: 0.0125, 0.025, 0.03125, 0.05,
+    /// 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667. Not used when the bandwidth is to be found.
     pub bandwidth_mhz: f64,
     pub standard: Standard,
     /// Analogue television (see [`HackRfSettings::atv`]); on AM only.
@@ -99,7 +100,7 @@ impl RtlSettings {
                  {MAX_BANDWIDTH_MHZ} MHz; a HackRF receives it"
             ));
         }
-        if !bandwidth_ok(bandwidth_mhz) {
+        if !bandwidth_ok(bandwidth_mhz) && very_narrow_channel(bandwidth_mhz).is_none() {
             return Err(format!("no channel is {bandwidth_mhz} MHz wide"));
         }
         let room = BAND_EDGE_HZ - occupied_hz(bandwidth_mhz) / 2.0;
@@ -385,6 +386,10 @@ impl Input for RadioInput {
         self.capture
     }
 
+    fn very_narrow(&self) -> bool {
+        true
+    }
+
     fn next(&mut self) -> Result<Samples, String> {
         match self.rx.recv_timeout(Duration::from_millis(250)) {
             Ok((changes, b)) => {
@@ -519,7 +524,8 @@ fn open(settings: &RtlSettings, source: Source, capture: Capture) -> Result<Open
             realtime,
         } => {
             let input = FileInput::with_capture(capture, path, format, realtime, false)
-                .map_err(|e| RtlError::Settings(e.to_string()))?;
+                .map_err(|e| RtlError::Settings(e.to_string()))?
+                .with_very_narrow();
             Ok((Box::new(input), Hardware::default(), None))
         }
     }

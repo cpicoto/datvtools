@@ -3,6 +3,22 @@
 Each release has a section here; the release workflow publishes that section as the release
 notes. Newest first.
 
+## Unreleased
+
+- **datv-hackrf-rx and datv-rtlsdr-rx receive channels of 12.5, 25, 31.25 and 50 kHz**, DVB-T and DVB-T2: `--bw 0.0125`, `0.025`,
+  `0.03125` or `0.05`, and `--auto` finds them. The signal may be up to 14 ppm off (6.1 kHz at 435 MHz), more than the demodulators follow in so
+  narrow a channel: the receiver looks where it is and goes there. Lock takes seconds with DVB-T2 and up to half a minute with
+  DVB-T; docs/CLI.md has the limits. The other widths are found and decoded as before; while it scans, `--auto`
+  takes about twice the processor time for its spectra (17 % of one core instead of 8 % on the computer it was measured on, `datv-hackrf-rx`).
+  The Pluto+ receiver does not take the new widths.
+
+  Off the air at 448 MHz, QPSK 1/2 test signals of a minute or more from a USRP B210, each once with `--bw` and once with `--auto`: a
+  HackRF lost no packet in DVB-T2 at all four widths and DVB-T at 12.5 kHz (12 to 25 dB SNR). An RTL-SDR decoded all of them too; its
+  signal came and went by 5 to 10 dB, and when it fell to about 1 dB or less it lost 24 of 687 packets in one run at 31.25 kHz and most in one of three at
+  25 kHz, and 8 of 412 in one at 12.5 kHz. DVB-T2 locked in 2 to 5 s from 50 to 25 kHz and in about 10 s at 12.5 kHz, DVB-T at
+  12.5 kHz in 30 s. **Not tested with a radio:** other constellations and code rates, DVB-T above 12.5 kHz, video and sound in these
+  widths, and a transmitter other than the B210.
+
 ## 0.5.4
 
 - **DVB-T2: weaker signals decode.** The LDPC decoder now uses a close approximation of sum-product instead of
