@@ -14,7 +14,7 @@ notes. Newest first.
 
   Off the air at 448 MHz, QPSK 1/2 test signals of a minute or more from a USRP B210, each once with `--bw` and once with `--auto`: a
   HackRF lost no packet in DVB-T2 at all four widths and DVB-T at 12.5 kHz (12 to 25 dB SNR). An RTL-SDR decoded all of them too; its
-  signal came and went, and when it was weak (3 to 5 dB) it lost 24 of 687 packets in one run at 31.25 kHz and most in one of three at
+  signal came and went by 5 to 10 dB, and when it fell to about 1 dB or less it lost 24 of 687 packets in one run at 31.25 kHz and most in one of three at
   25 kHz, and 8 of 412 in one at 12.5 kHz. DVB-T2 locked in 2 to 5 s from 50 to 25 kHz and in about 10 s at 12.5 kHz, DVB-T at
   12.5 kHz in 30 s. **Not tested with a radio:** other constellations and code rates, DVB-T above 12.5 kHz, video and sound in these
   widths, and a transmitter other than the B210.

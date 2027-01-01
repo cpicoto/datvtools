@@ -67,6 +67,7 @@ generated signals. The tezuka firmware did not send these widths when this was w
   With `--bw` this takes 2 s, during which nothing is decoded; `--auto` knows it from the scan.
 - **It is slow.** A DVB-T2 frame lasts up to 5 s at 12.5 kHz and 2.5 s at 25 kHz, and the transport stream comes a
   frame at a time. DVB-T2 locks after one or two frames; DVB-T takes 23 to 31 s at 12.5 kHz and half that at 25 kHz.
+  When a DVB-T signal at 12.5 kHz ends, the status shows `LOCK` for some 8 s more and counts the noise as bad packets.
 - **It carries little.** At 12.5 kHz (2K, guard interval 1/32), DVB-T QPSK 1/2 has 9.4 kbit/s. DVB-T2 at 256-QAM 5/6 has
   about a fifth of what it has at 62.5 kHz: some 59 kbit/s.
 - **Clocks must be steady.** The carriers are 7 Hz apart at 12.5 kHz. With a generated clock that wanders by 3 Hz each way in 10 s,
