@@ -244,3 +244,9 @@ main.log {
 .log .supervisor {
   color: var(--quiet);
 }
+
+.about {
+  margin-top: 28px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

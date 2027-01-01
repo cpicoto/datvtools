@@ -44,8 +44,13 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Licence texts of the third-party code in the programs
-        run: python3 packaging/licenses/collect.py third-party-licenses $BINS
+        run: |
+          npm ci --prefix apps/datv-gui
+          python3 packaging/licenses/collect.py --gui third-party-licenses $BINS
       - uses: actions/upload-artifact@v4
         with:
           name: third-party-licenses
@@ -91,6 +96,19 @@ jobs:
           for bin in $BINS; do
             cargo build --release --locked --target ${{ matrix.target }} -p "$bin"
           done
+      # The desktop application is only in the Windows packages so far.
+      - uses: actions/setup-node@v4
+        if: contains(matrix.target, 'windows')
+        with:
+          node-version: 22
+      - name: Build the desktop application
+        if: contains(matrix.target, 'windows')
+        shell: bash
+        working-directory: apps/datv-gui
+        run: |
+          npm ci
+          npx tauri build --no-bundle --target ${{ matrix.target }} \
+            --config '{"version": "${{ needs.version.outputs.version }}"}' -- --locked
       - name: Package
         shell: bash
         run: |
@@ -100,6 +118,10 @@ jobs:
           for bin in $BINS; do
             cp "target/${{ matrix.target }}/release/$bin$ext" "$PACKAGE/"
           done
+          case "${{ matrix.target }}" in
+            *windows*) cp "apps/datv-gui/src-tauri/target/${{ matrix.target }}/release/datv-gui.exe" "$PACKAGE/" ;;
+            *) rm third-party-licenses/gui.txt ;;
+          esac
           # GPL section 7(b): the additional terms and the notices travel with the binaries.
           cp LICENSE NOTICE.md README.md CHANGELOG.md "$PACKAGE/"
           cp crates/datv-dvbt/ADDITIONAL-TERMS.md crates/datv-dvbt/OnAir-CONTRIBUTORS.md "$PACKAGE/"
@@ -119,6 +141,12 @@ jobs:
             echo "$out" | grep -q "OnAir by Kristijonas Adomaitis"
             echo "$out" | grep -q "OnAir contributors: https://github.com/adswill/OnAir-SDR"
           done
+      - name: Use the packaged application with the fake receiver
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: bash
+        run: |
+          cargo build --locked -p datv-fake-rx
+          python apps/datv-gui/e2e/run.py "$PACKAGE/datv-gui.exe" target/debug/datv-fake-rx.exe
       - name: Archive
         shell: bash
         run: |

@@ -5,7 +5,8 @@ shows what they report in separate windows, starting with a spectrum analyzer of
 receiver is hearing. Built with Tauri, for Windows, Linux and macOS.
 
 Written 2026-12-19. Built so far: G0, except for `datv-sdr-rx`, and G1, in
-[apps/datv-gui](../apps/datv-gui) and `crates/datv-supervisor`. This plan sits on top of
+[apps/datv-gui](../apps/datv-gui) and `crates/datv-supervisor`; of G4, the program in the Windows packages,
+without an installer. This plan sits on top of
 [PLAN.md](PLAN.md); read that first.
 
 ## What the GUI is, and is not
@@ -154,8 +155,8 @@ shows the OnAir attribution lines and the packages carry `NOTICE.md` and
   against it, so no test needs a radio and the GUI can be developed without one.
 - Back end: unit tests for the supervisor (start, stop, crash, restart, a tool that hangs)
   against the fake receiver.
-- Front end: component tests on the three systems, and on Linux the built application driven
-  through WebKit's WebDriver (`apps/datv-gui/e2e`). Playwright cannot drive the web views Tauri
+- Front end: component tests on the three systems, and on Linux and Windows the built application
+  driven through WebDriver (`apps/datv-gui/e2e`). Playwright cannot drive the web views Tauri
   uses on Linux and macOS.
 - By hand before a release: each window against a real HackRF, recorded in the changelog.
 

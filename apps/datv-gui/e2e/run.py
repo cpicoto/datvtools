@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 cpicoto
-"""Uses the built application as a person would, with the fake receiver. Linux only.
+"""Uses the built application as a person would, with the fake receiver. Linux and Windows.
 
     xvfb-run dbus-run-session python3 e2e/run.py <datv-gui> <datv-fake-rx>
+    python e2e/run.py <datv-gui.exe> <datv-fake-rx.exe>
 
-Needs WebKitWebDriver (Ubuntu: webkitgtk-webdriver, before 26.04 webkit2gtk-driver).
+Both are copied into one folder, as in a release package: the application finds the receivers beside
+itself. Linux needs WebKitWebDriver (Ubuntu: webkitgtk-webdriver, before 26.04 webkit2gtk-driver);
+Windows msedgedriver of the version of its WebView2, in the folder EDGEWEBDRIVER names or the PATH.
 """
 
 import json
@@ -19,6 +22,7 @@ import time
 import urllib.error
 import urllib.request
 
+WINDOWS = os.name == "nt"
 ADDRESS = "http://127.0.0.1:4444"
 CARD = "//li[@class='card'][h2='datv-fake-rx']"
 FIRST = "(//li[@class='row'])[1]"
@@ -50,7 +54,11 @@ class Window:
     """The application, through the driver."""
 
     def __init__(self, program):
-        options = {"webkitgtk:browserOptions": {"binary": program, "args": []}}
+        if WINDOWS:
+            edge = {"binary": program, "args": [], "webviewOptions": {}}
+            options = {"browserName": "webview2", "ms:edgeOptions": edge}
+        else:
+            options = {"webkitgtk:browserOptions": {"binary": program, "args": []}}
         answer = call("POST", "/session", {"capabilities": {"alwaysMatch": options}})
         self.path = "/session/" + answer["sessionId"]
 
@@ -75,6 +83,26 @@ class Window:
 
     def switch(self, handle):
         call("POST", self.path + "/window", {"handle": handle})
+
+
+def start_driver(env):
+    if WINDOWS:
+        name = "msedgedriver.exe"
+        folder = os.environ.get("EDGEWEBDRIVER")
+        name = os.path.join(folder, name) if folder else name
+    else:
+        name = "WebKitWebDriver"
+    return subprocess.Popen([name, "--port=4444"], env=env)
+
+
+def count(program):
+    """How many processes of a program are running."""
+    if WINDOWS:
+        command = ["tasklist", "/nh", "/fo", "csv", "/fi", f"imagename eq {program.name}"]
+        listed = subprocess.run(command, stdout=subprocess.PIPE, text=True).stdout
+        return listed.count(f'"{program.name}"')
+    found = subprocess.run(["pgrep", "-f", f"^{program} "], stdout=subprocess.PIPE)
+    return len(found.stdout.split())
 
 
 def driver_ready():
@@ -116,28 +144,21 @@ def use(app, running):
 
 
 def main():
-    program, fake = (str(pathlib.Path(p).resolve(strict=True)) for p in sys.argv[1:3])
-    with tempfile.TemporaryDirectory() as folder:
-        # a folder of its own: other receivers may lie beside the fake one
-        tool = shutil.copy(fake, folder)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        program, fake = (pathlib.Path(shutil.copy(p, folder)) for p in sys.argv[1:3])
         env = os.environ | {
-            "DATVTOOLS_DIR": folder,
             "XDG_CONFIG_HOME": folder,
             "TAURI_AUTOMATION": "true",
             "TAURI_WEBVIEW_AUTOMATION": "true",
         }
-
-        def running():
-            found = subprocess.run(["pgrep", "-f", f"^{tool} "], stdout=subprocess.PIPE)
-            return len(found.stdout.split())
-
-        driver = subprocess.Popen(["WebKitWebDriver", "--port=4444"], env=env)
+        env.pop("DATVTOOLS_DIR", None)
+        driver = start_driver(env)
         try:
             wait("the driver", driver_ready)
-            app = Window(program)
-            use(app, running)
+            app = Window(str(program))
+            use(app, lambda: count(fake))
             call("DELETE", app.path)
-            wait("the receivers stop with the application", lambda: running() == 0)
+            wait("the receivers stop with the application", lambda: count(fake) == 0)
         finally:
             driver.kill()
             driver.wait()

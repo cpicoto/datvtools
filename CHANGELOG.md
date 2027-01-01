@@ -20,8 +20,10 @@ notes. Newest first.
   widths, and a transmitter other than the B210.
 - `datv-hackrf-rx --list --json` prints one JSON object per HackRF, as the other receivers do. Without
   `--json` the list is as before.
-- In development, not in the packages: a desktop application that starts the receivers and shows their
-  state and messages (`apps/datv-gui`).
+- **A desktop application, `datv-gui.exe`, in the Windows packages.** It finds the receivers beside it and
+  their radios, starts and stops any number of them, and shows lock, SNR, bit rate and messages. Options are
+  typed as on the command line. It needs Microsoft's WebView2 runtime, which Windows 11 has. On Linux and macOS
+  it can be built from source (`apps/datv-gui`).
 
 ## 0.5.4
 

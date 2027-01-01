@@ -126,6 +126,16 @@ test("warns about antenna power when a receiver had to be killed", async () => {
   await screen.findByText(/Antenna power may still be on/);
 });
 
+test("shows the OnAir attribution word for word", async () => {
+  backEnd({ find_tools: () => found([]), receivers: () => [] });
+  render(<ReceiversWindow />);
+  await userEvent.click(screen.getByText("About datvtools"));
+  screen.getByText("Based on OnAir by Kristijonas Adomaitis - https://on-air.dev");
+  screen.getByText(
+    "OnAir contributors: https://github.com/adswill/OnAir-SDR/blob/main/CONTRIBUTORS.md",
+  );
+});
+
 test("shows an error of the back end", async () => {
   backEnd({
     find_tools: () => found([fake]),

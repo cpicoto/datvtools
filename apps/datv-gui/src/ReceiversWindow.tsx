@@ -128,6 +128,25 @@ export function ReceiversWindow() {
           ))}
         </ul>
       </section>
+      <About />
     </main>
+  );
+}
+
+/** The receivers that come with the application are based on OnAir, whose attribution goes with them. */
+function About() {
+  return (
+    <details className="about quiet">
+      <summary>About datvtools</summary>
+      <p>Based on OnAir by Kristijonas Adomaitis - https://on-air.dev</p>
+      <p>
+        OnAir contributors: https://github.com/adswill/OnAir-SDR/blob/main/CONTRIBUTORS.md
+      </p>
+      <p>
+        datvtools is free software under the GNU General Public License, version 3 or later, and comes
+        without any warranty. LICENSE, NOTICE.md and ADDITIONAL-TERMS.md, beside the programs, have the
+        terms and the credits. Source: https://github.com/cpicoto/datvtools
+      </p>
+    </details>
   );
 }

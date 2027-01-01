@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths:
       - "apps/**"
+      - "Cargo.toml"
+      - "packaging/licenses/**"
       - "bins/datv-fake-rx/**"
       - "crates/datv-rx-cli/**"
       - "crates/datv-supervisor/**"
@@ -16,6 +18,8 @@ on:
   pull_request:
     paths:
       - "apps/**"
+      - "Cargo.toml"
+      - "packaging/licenses/**"
       - "bins/datv-fake-rx/**"
       - "crates/datv-rx-cli/**"
       - "crates/datv-supervisor/**"
@@ -80,9 +84,18 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --manifest-path src-tauri/Cargo.toml --locked check advisories bans licenses sources
-      - run: npx tauri build --debug --no-bundle
-      - name: Use the built application with the fake receiver
+      - name: Every package in the application has a licence text
         if: matrix.name == 'linux'
+        working-directory: .
+        run: python3 packaging/licenses/collect.py --gui "$RUNNER_TEMP/licenses" datv-hackrf-rx
+      - run: npx tauri build --no-bundle -- --locked
+      - name: Use the built application with the fake receiver
+        if: matrix.name != 'macos'
+        shell: bash
         run: |
           cargo build --manifest-path ../../Cargo.toml --locked -p datv-fake-rx
-          xvfb-run dbus-run-session python3 e2e/run.py src-tauri/target/debug/datv-gui ../../target/debug/datv-fake-rx
+          fake=../../target/debug/datv-fake-rx gui=src-tauri/target/release/datv-gui
+          case "${{ matrix.name }}" in
+            linux) xvfb-run dbus-run-session python3 e2e/run.py $gui $fake ;;
+            windows) python e2e/run.py $gui.exe $fake.exe ;;
+          esac

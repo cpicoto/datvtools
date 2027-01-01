@@ -4,7 +4,7 @@ Starts the datvtools receivers, shows what they report, and stops them. It is a 
 command-line programs: it does not receive anything itself. [docs/GUI-PLAN.md](../../docs/GUI-PLAN.md)
 has the design and what comes next.
 
-**Status: in development, not in releases yet.** There are two windows so far:
+**Status: new.** It is in the Windows packages, as `datv-gui.exe`; elsewhere it has to be built. There are two windows so far:
 
 - **Receivers:** the receivers found, the radios each one sees, and those started, with lock, SNR
   and bit rate. Options are typed as on the command line for now
@@ -46,4 +46,4 @@ with `$env:DATVTOOLS_DIR = "C:\path\to\datvtools"`.
 | `src/` | The windows: React and TypeScript. `npm test` runs them against a stand-in for the back end. |
 | `src-tauri/` | The back end: commands for the windows, settings. A Cargo workspace of its own, because it needs WebKitGTK on Linux. |
 | `../../crates/datv-supervisor` | Finding, starting, watching and stopping receivers. In the main workspace, tested with `datv-fake-rx`. |
-| `e2e/run.py` | Uses the built application with the fake receiver, on Linux. |
+| `e2e/run.py` | Uses the built application with the fake receiver, on Linux and Windows. |
