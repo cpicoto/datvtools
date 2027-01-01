@@ -19,6 +19,10 @@ notes. Newest first.
   12.5 kHz in 30 s. **Not tested with a radio:** other constellations and code rates, DVB-T above 12.5 kHz, video and sound in these
   widths, and a transmitter other than the B210.
 
+- **datv-hackrf-rx and datv-rtlsdr-rx receive 5 kHz channels too**, DVB-T and DVB-T2: `--bw 0.005`, and `--auto` finds them. DVB-T2 at
+  code rate 1/2 carries 2 to 12 kbit/s there, a frame of 6 to 12 s at a time: enough for speech, not for a conversation. Received from
+  generated signals only, among them some with the clock drift that the two radios showed in recordings. **Not tested with a radio.**
+
 ## 0.5.4
 
 - **DVB-T2: weaker signals decode.** The LDPC decoder now uses a close approximation of sum-product instead of
