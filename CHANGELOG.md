@@ -5,6 +5,8 @@ notes. Newest first.
 
 ## Unreleased
 
+- **New: `datv-ports` prints which DATV hardware is on which USB and serial port.** It only reads the system's device
+  lists; `--ask <port>` also asks a serial port whether a HiDes receiver or transmitter is there. Not in the release packages yet.
 - **datv-hackrf-rx and datv-rtlsdr-rx receive channels of 12.5, 25, 31.25 and 50 kHz**, DVB-T and DVB-T2: `--bw 0.0125`, `0.025`,
   `0.03125` or `0.05`, and `--auto` finds them. The signal may be up to 14 ppm off (6.1 kHz at 435 MHz), more than the demodulators follow in so
   narrow a channel: the receiver looks where it is and goes there. Lock takes seconds with DVB-T2 and up to half a minute with

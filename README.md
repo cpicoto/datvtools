@@ -37,6 +37,9 @@ share one command-line shape and one output contract:
 | `datv-hides-rx` | HiDes HV-110 / HV-120 | The receiver, which outputs HDMI only (the tool would tune and monitor it over its serial port) | Protocol code exists; the tool is planned |
 | `datv-rtlsdr-rx` | RTL-SDR with an R820T, R820T2, R860 or R828D tuner | This program (DVB-T and DVB-T2, 1 to 2 MHz, and narrow channels of 12.5 to 667 kHz; analogue AM-ATV in coarse black and white, without sound) | New ([bins/datv-rtlsdr-rx](bins/datv-rtlsdr-rx)) |
 
+[`datv-ports`](bins/datv-ports) prints which of this hardware, and which bench instruments, are on which USB
+and serial port. It is not in the releases yet.
+
 `datv-fake-rx` takes the HackRF receiver's flags and prints generated status, with no
 radio, for testing whatever drives the receivers. It is not shipped.
 

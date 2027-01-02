@@ -17,6 +17,8 @@ allow = [
   "MIT", "Apache-2.0", "Unicode-3.0",
   # matchit (axum's router, for datv-sdr-rx's status endpoint) is MIT AND BSD-3-Clause
   "BSD-3-Clause",
+  # serialport (datv-ports); MPL 2.0 section 3.3 allows combining it with the GPL
+  "MPL-2.0",
   # the workspace itself (datv-dvbt is a port of GPL-3.0-or-later OnAir SDR code)
   "GPL-3.0-or-later",
 ]

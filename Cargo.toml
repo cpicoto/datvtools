@@ -15,6 +15,7 @@ members = [
     "bins/datv-pluto-rx",
     "bins/datv-fake-rx",
     "bins/datv-sdr-rx",
+    "bins/datv-ports",
 ]
 
 [workspace.package]
