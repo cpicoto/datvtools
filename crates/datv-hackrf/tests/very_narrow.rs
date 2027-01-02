@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The channels below 62.5 kHz, 12.5 kHz being the narrowest: found, and decoded with the width
-//! given and without it. Their frames last up to 5 s, so the recordings here are made at a lower
+//! The channels below 62.5 kHz, 5 kHz being the narrowest: found, and decoded with the width
+//! given and without it. Their frames last up to 12 s, so the recordings here are made at a lower
 //! rate than the radio's.
 
 mod common;
@@ -345,13 +345,13 @@ fn every_width_is_recognised() {
 fn neighbours_do_not_hide_one() {
     let rate = scan_rate();
     for bw in VERY_NARROW_MHZ {
-        for snr_db in [4.0, 25.0] {
+        for snr_db in [if bw < 0.01 { 8.0 } else { 4.0 }, 25.0] {
             for spacing in [1.2, 1.5] {
-                let ch = [
-                    dvbt(bw, 0.51, "A"),
-                    dvbt(bw, 0.52, "B"),
-                    dvbt(bw, 0.53, "C"),
-                ];
+                let mut ch = [dvbt(bw, 1.5, "A"), dvbt(bw, 1.52, "B"), dvbt(bw, 1.54, "C")];
+                // (the first symbol is nearly an impulse, and a result takes in less than one at 5 kHz)
+                for (k, c) in ch.iter_mut().enumerate() {
+                    c.iq.drain(..2600 + 500 * k);
+                }
                 let step = spacing * bw * 1e6;
                 let parts = [
                     part(&ch[0], -1.75e6, snr_db),

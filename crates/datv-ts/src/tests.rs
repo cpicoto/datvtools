@@ -507,6 +507,30 @@ fn long_sdt_spanning_packets_and_two_sections_in_one_packet() {
 }
 
 #[test]
+fn codec2_voice_is_audio() {
+    let mut g = TsGen::default();
+    let mut ts = TsMonitor::new();
+    let mut d = g.psi(0, &[&pat_section(5, 0, &[(1, 0x640)])]);
+    d.extend(g.psi(
+        0x640,
+        &[&pmt_section(
+            1,
+            0x641,
+            &[
+                (0x06, 0x643, b"\x05\x04KLVA"),
+                (0x06, 0x642, b"\x05\x04WC2A"),
+            ],
+        )],
+    ));
+    ts.feed(ms(0), &d);
+    let st = ts.status();
+    assert_eq!(
+        (st.audio_pid, st.audio_codec.as_str()),
+        (Some(0x642), "Codec 2")
+    );
+}
+
+#[test]
 fn multi_program_stream() {
     let mut g = TsGen::default();
     let mut ts = TsMonitor::new();

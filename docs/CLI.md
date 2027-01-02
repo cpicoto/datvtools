@@ -54,12 +54,28 @@ channels of up to 2 MHz; a wider `--bw` is refused.
 
 In `datv-pluto-rx` they apply too. It samples at 4.57 Msps for all narrow channels, tuned to the middle.
 
-##### 12.5 to 50 kHz
+##### 5 to 50 kHz
 
-`datv-hackrf-rx` and `datv-rtlsdr-rx` also take `0.0125`, `0.025`, `0.03125` and `0.05` (12.5, 25, 31.25 and 50 kHz; any value within
-0.5 kHz of one of them names it), as DVB-T and DVB-T2 at the same 8/7 of the width. `datv-pluto-rx` refuses them. They
-were received off the air from a USRP B210 with QPSK 1/2 (see the [changelog](../CHANGELOG.md)); the limits below are from
+`datv-hackrf-rx` and `datv-rtlsdr-rx` also take `0.005`, `0.0125`, `0.025`, `0.03125` and `0.05` (5, 12.5, 25, 31.25 and 50 kHz; any value within
+0.5 kHz of one of them names it), as DVB-T and DVB-T2 at the same 8/7 of the width. `datv-pluto-rx` refuses them. Those
+from 12.5 kHz up were received off the air from a USRP B210 with QPSK 1/2 (see the [changelog](../CHANGELOG.md)); the limits below are from
 generated signals. The tezuka firmware did not send these widths when this was written.
+
+**5 kHz** was received from generated signals only. It is for speech with a low-bitrate codec:
+
+| DVB-T2 at 5 kHz, 2K, guard interval 1/32, PP4, code rate 1/2 | 8 data symbols, 6.3 s a frame | 24 data symbols, 12.2 s a frame |
+| --- | --- | --- |
+| QPSK | 2.2 kbit/s | 2.9 kbit/s |
+| 16-QAM | 4.4 kbit/s | 5.7 kbit/s |
+| 64-QAM | 6.7 kbit/s | 9.1 kbit/s |
+| 256-QAM | 10.0 kbit/s | 12.0 kbit/s |
+
+The transport stream comes a frame at a time, so sound is late by at least a frame. DVB-T has 3.8 kbit/s with QPSK 1/2 and guard
+interval 1/32, and takes about a minute to lock. The carriers are 2.8 Hz apart. The clock drift of a HackRF Pro and of an RTL-SDR,
+measured at 448 MHz against a USRP B210 in 90 s recordings (1.7 Hz, and 18 to 24 Hz while the stick warmed up), was put on
+generated signals at 25 and 15 dB SNR. The HackRF's did no harm. With the stick's, DVB-T2 took one frame more to lock, and 256-QAM
+at 15 dB lost about one FEC block in 100 in one of two runs; the other constellations lost nothing. A clock that wanders by 3 Hz each way
+in 10 s is too much.
 
 - **Off frequency.** The radio's samples show where the signal is, and the receiver goes there: up to 14 ppm off (17.7 kHz at 1262 MHz,
   6.1 kHz at 435 MHz; 5 kHz at least), in every one of these widths. If two radios are farther apart, set `--ppm` as above.
@@ -98,7 +114,7 @@ In `datv-hackrf-rx` (the first receiver to have it):
   signals. How a signal is decoded does not change.
 - **What it finds.** Blocks with the flat top and steep edges of OFDM, as wide as a channel of
   0.0625, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 1.7, 2, 2.5, 3, 4, 5, 6, 7 or 8 MHz; in
-  `datv-hackrf-rx` and `datv-rtlsdr-rx` also 0.0125, 0.025, 0.03125 and 0.05 MHz, but those only within 14 ppm of `--freq`
+  `datv-hackrf-rx` and `datv-rtlsdr-rx` also 0.005, 0.0125, 0.025, 0.03125 and 0.05 MHz, but those only within 14 ppm of `--freq`
   (5 kHz at least). Other
   bandwidths need `--bw`. All it finds is in the `signals` of the status
   ([STATUS.md](STATUS.md)), with or without `--auto`.
@@ -109,7 +125,7 @@ In `datv-hackrf-rx` (the first receiver to have it):
   keep the DC spike outside the channel. The width does not tell DVB-T from DVB-T2 (except
   1.7 MHz, DVB-T2 only): the demodulators do.
 - **No lock** within 3 s (narrow channels: up to 10 s at 62.5 kHz, three times that when the 8K
-  mode is seen; 50 s at 12.5 kHz): the next bandwidth that fits the width is tried. Below 62.5 kHz it also gives up when
+  mode is seen; 50 s at 12.5 kHz, 125 s at 5 kHz): the next bandwidth that fits the width is tried. Below 62.5 kHz it also gives up when
   the signal is not seen for 3 s, so that a wider one that takes its place is not kept waiting. A signal that did not lock is
   tried again after 10 s at the earliest.
 - **Signal gone:** 5 s without lock and it scans again, so it follows a transmitter that changes its
@@ -207,8 +223,26 @@ status.
 | --- | --- | --- |
 | `--udp` | `ip:port` | Send the TS as UDP datagrams of up to 7 packets (1316 bytes), fewer when fewer are ready. A receiver that forwards datagrams it received (`datv-sdr-rx` with a UDP input) sends them as they came, RTP header included. Repeatable. Send errors are not failures (nobody listening yet is normal). |
 | `--ts-out` | path | Write the TS to a file (created or truncated). A failed write ends the receiver with exit code 1. Refused if it names an input file or another output. |
+| `--codec2` | | Decode Codec 2 voice and put MP2 sound in its place (see below). Off by default: the TS goes out as received. `datv-hackrf-rx`, `datv-rtlsdr-rx` and `datv-pluto-rx`. |
 
 Today: `datv-hackrf-rx` accepts one `--udp`.
+
+#### Codec 2 voice (`--codec2`)
+
+At 12.5 kHz and below there is little room for sound, so the tezuka firmware is to send voice there in
+[Codec 2](https://github.com/drowe67/codec2), at 3200 bit/s or less. No player knows it in a transport stream. With
+`--codec2` the receiver decodes it, and any player plays the result: MP2, 48 kHz, one channel, 128 kbit/s, on the same PID.
+
+- Everything else in the stream stays as it is, except that the PMT says MP2. A stream without Codec 2 voice comes out
+  byte for byte as without the flag. The flag works with every bandwidth, `--auto`, `--iq-file` and all outputs.
+- Modes: 3200, 2400, 1600, 1400, 1300 and 1200 bit/s. 700C is not decoded: a warning says so, and there is no sound.
+- The call sign and mode of each transmission are written to standard error as it starts.
+- Voice that was lost on the air becomes silence of the same length, up to 30 s.
+- A DVB-T2 frame at 12.5 kHz holds some seconds of voice, which come out at once. Give the player a buffer longer
+  than a frame: up to 5 s there, up to 12 s at 5 kHz.
+- A program table (PAT or PMT) has to fit in one packet.
+
+How the voice is packed in the stream is in the [README of `datv-codec2`](../crates/datv-codec2/README.md).
 
 `--stdout` (the TS on standard output, the status moved to standard error) is reserved: no
 receiver takes it until someone needs a pipe where `--ts-out` on a named pipe does not work
@@ -324,7 +358,7 @@ by a test:
 
 Hardware flags stay with the receiver that has them (for `datv-hackrf-rx`: `--lna`, `--vga`,
 `--amp`, `--bias-tee`, `--offset-khz`, `--ppm`, `--serial`, `--iq-file`, `--iq-format`,
-`--realtime`, `--record`, `--auto`, `--atv-sound`, `--atv-kbps`; for `datv-rtlsdr-rx` the same with `--gain` in place of `--lna`,
+`--realtime`, `--record`, `--auto`, `--atv-sound`, `--atv-kbps`, `--codec2`; for `datv-rtlsdr-rx` the same with `--gain` in place of `--lna`,
 `--vga` and `--amp`; for `datv-pluto-rx` as for `datv-rtlsdr-rx`, with `--host` and `--input` in place of
 `--serial` and `--bias-tee`; for `datv-sdr-rx`: `--board-id`, `--url`, `--udp-listen`,
 `--program-forward`, `--status-listen` and the rest). `datv-sdr-rx` keeps its

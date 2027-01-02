@@ -275,6 +275,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "datv-codec2"
+version = "0.5.4"
+dependencies = [
+ "datv-atv",
+ "datv-ts",
+ "tracing",
+]
+
+[[package]]
 name = "datv-dvbt"
 version = "0.5.4"
 dependencies = [
@@ -309,6 +318,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "datv-atv",
+ "datv-codec2",
  "datv-dvbt",
  "datv-dvbt2",
  "nusb",
@@ -386,6 +396,7 @@ version = "0.5.4"
 dependencies = [
  "anyhow",
  "clap",
+ "datv-codec2",
  "datv-dvbt",
  "datv-dvbt2",
  "datv-hackrf",

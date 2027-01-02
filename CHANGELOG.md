@@ -25,6 +25,17 @@ notes. Newest first.
   typed as on the command line. It needs Microsoft's WebView2 runtime, which Windows 11 has. On Linux and macOS
   it can be built from source (`apps/datv-gui`).
 
+- **datv-hackrf-rx and datv-rtlsdr-rx receive 5 kHz channels too**, DVB-T and DVB-T2: `--bw 0.005`, and `--auto` finds them. DVB-T2 at
+  code rate 1/2 carries 2 to 12 kbit/s there, a frame of 6 to 12 s at a time: enough for speech, not for a conversation. Received from
+  generated signals only, among them some with the clock drift that the two radios showed in recordings. **Not tested with a radio.**
+- **Strong signals next to a very narrow channel disturb it less.** The last filter in front of the demodulator let some of what lies
+  just beside the channel through: in `datv-rtlsdr-rx` at 12.5, 25 and 50 kHz. Every other width is filtered as before.
+- **New flag `--codec2`** in datv-hackrf-rx, datv-rtlsdr-rx and datv-pluto-rx: Codec 2 voice in the transport stream is
+  decoded and sent on as MP2 sound, which any player plays. It is for voice in channels of 12.5 kHz and less, which
+  the tezuka firmware is to send. Modes from 3200 to 1200 bit/s; not 700C. Without the flag the transport stream stays as received.
+  The status names such sound "Codec 2". **Tested with generated signals only**, at 12.5 kHz with 3200 and 1300 bit/s: no
+  transmitter sends it yet.
+
 ## 0.5.4
 
 - **DVB-T2: weaker signals decode.** The LDPC decoder now uses a close approximation of sum-product instead of

@@ -52,7 +52,7 @@ pub(crate) fn is_narrow(bw: f64) -> bool {
     narrow_channel(bw).is_some() || is_very_narrow(bw)
 }
 
-/// 12.5 to 50 kHz: not every radio takes them ([`Input::very_narrow`]). Two radios can be farther apart than the demodulators
+/// 5 to 50 kHz: not every radio takes them ([`Input::very_narrow`]). Two radios can be farther apart than the demodulators
 /// follow in them, so the front end is moved to where the signal is seen.
 pub(crate) fn is_very_narrow(bw: f64) -> bool {
     very_narrow_channel(bw).is_some()
@@ -83,7 +83,7 @@ pub struct HackRfSettings {
     /// Channel centre (MHz).
     pub frequency_mhz: f64,
     /// Channel bandwidth (MHz): 1 .. 8 (2 for the 435.25 MHz amateur channel), or a narrow
-    /// channel: 0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667.
+    /// channel: 0.005, 0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667.
     pub bandwidth_mhz: f64,
     /// LNA (IF) gain 0..40 dB.
     pub lna_db: u32,
@@ -291,7 +291,7 @@ impl HackRfSettings {
         }
         if !bandwidth_ok(self.bandwidth_mhz) && !is_very_narrow(self.bandwidth_mhz) {
             return Err(format!(
-                "bandwidth {} MHz is outside 1..8 and not a narrow channel (0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5, 0.667)",
+                "bandwidth {} MHz is outside 1..8 and not a narrow channel (0.005, 0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5, 0.667)",
                 self.bandwidth_mhz
             ));
         }
@@ -1927,6 +1927,7 @@ mod tests {
             (0.05, 160),
             (0.03125, 256),
             (0.025, 320),
+            (0.005, 1600),
             (0.0125, 640),
         ] {
             let s = at(bw);

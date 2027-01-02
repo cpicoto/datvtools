@@ -5,6 +5,7 @@ members = [
     "crates/datv-dvbt",
     "crates/datv-dvbt2",
     "crates/datv-atv",
+    "crates/datv-codec2",
     "crates/datv-hackrf",
     "crates/datv-rtlsdr",
     "crates/datv-pluto",
@@ -36,6 +37,7 @@ datv-board = { path = "crates/datv-board" }
 datv-dvbt = { path = "crates/datv-dvbt" }
 datv-dvbt2 = { path = "crates/datv-dvbt2" }
 datv-atv = { path = "crates/datv-atv" }
+datv-codec2 = { path = "crates/datv-codec2" }
 datv-hackrf = { path = "crates/datv-hackrf" }
 datv-rtlsdr = { path = "crates/datv-rtlsdr" }
 datv-pluto = { path = "crates/datv-pluto" }
@@ -82,6 +84,8 @@ panic = "unwind"
 [profile.dev.package.datv-dvbt]
 opt-level = 3
 [profile.dev.package.datv-dvbt2]
+opt-level = 3
+[profile.dev.package.datv-codec2]
 opt-level = 3
 [profile.dev.package.datv-atv]
 opt-level = 3

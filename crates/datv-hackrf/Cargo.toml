@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 datv-atv = { workspace = true }
+datv-codec2 = { workspace = true }
 datv-dvbt = { workspace = true }
 datv-dvbt2 = { workspace = true }
 nusb = "0.2.9"
