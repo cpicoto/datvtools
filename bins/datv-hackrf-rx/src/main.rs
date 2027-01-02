@@ -48,7 +48,7 @@ struct Args {
     #[arg(long, default_value_t = 435.25)]
     freq: f64,
     /// Channel bandwidth in MHz, 1 to 8 (1.7 is DVB-T2 only), or a narrow channel:
-    /// 0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667. With --standard fm: the width of the channel
+    /// 0.005, 0.0125, 0.025, 0.03125, 0.05, 0.0625, 0.125, 0.25, 0.333, 0.5 or 0.667. With --standard fm: the width of the channel
     /// filter, 4 to 18, and 17 when not given.
     #[arg(long, default_value_t = 2.0)]
     bw: f64,
@@ -198,7 +198,7 @@ fn description() -> Result<serde_json::Value, datv_rx_cli::describe::UnknownFlag
     };
     let extras = [
         e("freq", "MHz", Some(1.0), Some(6000.0), None),
-        e("bw", "MHz", Some(0.0125), Some(18.0), None),
+        e("bw", "MHz", Some(0.005), Some(18.0), None),
         e("lna", "dB", Some(0.0), Some(40.0), Some(8.0)),
         e("vga", "dB", Some(0.0), Some(62.0), Some(2.0)),
         e(
