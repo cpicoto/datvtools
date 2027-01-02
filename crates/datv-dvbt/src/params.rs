@@ -203,9 +203,9 @@ pub fn narrow_channel(bw_mhz: f64) -> Option<f64> {
         .find(|n| (bw_mhz - n).abs() < 0.00101)
 }
 
-/// Narrower still (MHz): 12.5, 25, 31.25 and 50 kHz, made in the same way. Apart from
+/// Narrower still (MHz): 5, 12.5, 25, 31.25 and 50 kHz, made in the same way. Apart from
 /// [`NARROW_MHZ`] because not every receiver takes them.
-pub const VERY_NARROW_MHZ: [f64; 4] = [0.0125, 0.025, 0.03125, 0.05];
+pub const VERY_NARROW_MHZ: [f64; 5] = [0.005, 0.0125, 0.025, 0.03125, 0.05];
 
 /// The very narrow channel a bandwidth names, within 0.5 kHz: 0.0313 is a name of 31.25 kHz, but
 /// 0.032, which old firmware sent, is not.
@@ -320,7 +320,7 @@ mod tests {
         }
         for (bw, n) in VERY_NARROW_MHZ
             .into_iter()
-            .zip([480.0, 240.0, 192.0, 120.0])
+            .zip([1200.0, 480.0, 240.0, 192.0, 120.0])
         {
             assert!((native_rate_hz(bw) - 48e6 / 7.0 / n).abs() < 1e-6, "{bw}");
             assert_eq!(narrow_channel(bw), None);

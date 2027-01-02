@@ -59,7 +59,7 @@ pub const RETRY_SEC: f64 = 10.0;
 const MAX_SCAN_OFFSET_KHZ: f64 = 4000.0;
 
 /// How long a bandwidth is tried without lock, in samples at its native rate: 3 s, but at least
-/// ten of the longest DVB-T2 frames (10 s at 62.5 kHz, where a frame lasts 1 s; 50 s at 12.5 kHz). DVB-T2 locks
+/// ten of the longest DVB-T2 frames (10 s at 62.5 kHz, where a frame lasts 1 s; 50 s at 12.5 kHz, 125 s at 5 kHz). DVB-T2 locks
 /// in two frames; DVB-T in the 2K mode in up to 450 000 samples, two thirds of the least here.
 /// The 8K mode takes 1.6 million, so a channel in which it is seen gets three times as long.
 pub fn lock_timeout(bandwidth_mhz: f64) -> u64 {
@@ -654,7 +654,7 @@ struct Attempt {
     unseen: u32,
 }
 
-/// A very narrow channel takes up to 50 s to give up. When the signal is not in this many
+/// A very narrow channel takes up to 50 s to give up (125 s at 5 kHz). When the signal is not in this many
 /// spectra in a row (1 s each), something else has taken its place, or it was none.
 const MOST_UNSEEN: u32 = 3;
 
@@ -1352,6 +1352,7 @@ mod tests {
         assert!((seconds(2.0) - 3.0).abs() < 1e-3);
         assert!((9.9..10.1).contains(&seconds(0.0625)));
         assert!((49.9..50.1).contains(&seconds(0.0125)));
+        assert!((124.9..125.1).contains(&seconds(0.005)));
     }
 
     fn signal(centre_mhz: f64, bandwidth_mhz: f64, level_db: f64) -> Signal {
