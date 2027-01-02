@@ -14,7 +14,9 @@ Without `--ask` it reads the system's device lists and nothing else: no port is 
 sent, and it works while other programs use the devices.
 
 **USB SOCKET** is the controller and the path of hub ports from it: `2:1.4` is controller 2, port 1,
-then port 4 of the hub there. A device keeps it while it stays in the same socket.
+then port 4 of the hub there. The part
+after the colon stays the same for a socket; the controller number can change when devices come or go
+(`--json` has the full controller name).
 
 On Windows it ends with the devices that are not connected now and the COM number each one had last. A
 device that has gone missing is there; one that came back under another number is in both lists. The
