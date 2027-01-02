@@ -43,6 +43,12 @@ struct Args {
     json: bool,
 }
 
+/// Some devices send more than their text: it ends at the first control character.
+fn clean(text: &str) -> String {
+    let end = text.find(char::is_control).unwrap_or(text.len());
+    text[..end].trim().to_owned()
+}
+
 fn usb_devices() -> anyhow::Result<Vec<Usb>> {
     const HUB: u8 = 9;
     Ok(nusb::list_devices()
@@ -52,8 +58,8 @@ fn usb_devices() -> anyhow::Result<Vec<Usb>> {
         .map(|d| Usb {
             vid: d.vendor_id(),
             pid: d.product_id(),
-            product: d.product_string().map(|s| s.trim().to_owned()),
-            serial: d.serial_number().map(|s| s.trim().to_owned()),
+            product: d.product_string().map(clean),
+            serial: d.serial_number().map(clean),
             bus: d.bus_id().to_owned(),
             path: d.port_chain().to_vec(),
         })

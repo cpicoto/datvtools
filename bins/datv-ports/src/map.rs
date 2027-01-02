@@ -36,6 +36,23 @@ pub struct Entry {
     pub identity: Identity,
 }
 
+/// Compares the serial numbers of a port and a device: what follows the device's number in the
+/// port's, or None when they differ. Windows writes `_` for a space, and adds a channel letter to
+/// the number of an FTDI chip.
+fn channel(port: &Usb, device: &Usb) -> Option<String> {
+    const FTDI: u16 = 0x0403;
+    let plain = |s: &Option<String>| {
+        let s = s.as_deref().filter(|s| !s.is_empty())?;
+        Some(
+            s.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
+                .to_uppercase(),
+        )
+    };
+    let (port_serial, device_serial) = (plain(&port.serial)?, plain(&device.serial)?);
+    let rest = port_serial.strip_prefix(&device_serial)?;
+    (rest.is_empty() || (rest.len() == 1 && device.vid == FTDI)).then(|| rest.to_owned())
+}
+
 /// Which USB device a serial port belongs to. The place it is plugged in decides; the two lists
 /// do not always both know it, and then the serial number or the only candidate does.
 fn owner(port: &Usb, devices: &[Usb]) -> Option<usize> {
@@ -45,17 +62,10 @@ fn owner(port: &Usb, devices: &[Usb]) -> Option<usize> {
     let by_place = same.iter().copied().find(|&i| {
         !port.path.is_empty() && devices[i].path == port.path && devices[i].bus == port.bus
     });
-    // Windows adds a channel letter to the serial number of an FTDI chip
     let by_serial = || {
-        let wanted = port.serial.as_deref()?.to_lowercase();
-        same.iter().copied().find(|&i| {
-            devices[i].serial.as_deref().is_some_and(|s| {
-                !s.is_empty()
-                    && wanted
-                        .strip_prefix(&s.to_lowercase())
-                        .is_some_and(|r| r.len() < 2)
-            })
-        })
+        same.iter()
+            .copied()
+            .find(|&i| channel(port, &devices[i]).is_some())
     };
     by_place.or_else(by_serial).or_else(|| {
         if let [only] = same[..] {
@@ -112,13 +122,18 @@ pub fn join(devices: Vec<Usb>, ports: Vec<Serial>) -> Vec<Entry> {
 /// The remembered ports whose device is not connected now. The same number can appear twice, or be
 /// in use by another device: Windows hands out the number of an absent device again.
 pub fn absent(entries: &[Entry], remembered: Vec<Serial>) -> Vec<Serial> {
-    let ids = |u: &Option<Usb>| u.as_ref().map(|u| (u.vid, u.pid));
+    // a remembered port without a serial number can only be compared by its ids
+    let same = |now: &Option<Usb>, old: &Option<Usb>| match (now, old) {
+        (Some(n), Some(o)) => {
+            (n.vid, n.pid) == (o.vid, o.pid) && (o.serial.is_none() || channel(o, n).is_some())
+        }
+        _ => false,
+    };
     let mut gone: Vec<Serial> = remembered
         .into_iter()
         .filter(|r| {
             !entries.iter().any(|e| {
-                ids(&e.usb) == ids(&r.usb)
-                    && e.ports.iter().any(|p| p.name.eq_ignore_ascii_case(&r.name))
+                same(&e.usb, &r.usb) && e.ports.iter().any(|p| p.name.eq_ignore_ascii_case(&r.name))
             })
         })
         .collect();
@@ -220,10 +235,15 @@ pub fn text(entries: &[Entry], all: bool) -> String {
             continue;
         }
         for port in &entry.ports {
-            let what = match &port.asked {
-                Some(asked) => format!("{}; {what}", answer_text(asked)),
-                None => what.clone(),
-            };
+            let mut what = what.clone();
+            if let (Some(p), Some(d)) = (&port.usb, &entry.usb) {
+                if let Some(letter) = channel(p, d).filter(|l| !l.is_empty()) {
+                    what.push_str(&format!(", channel {letter}"));
+                }
+            }
+            if let Some(asked) = &port.asked {
+                what = format!("{}; {what}", answer_text(asked));
+            }
             unasked |= entry.identity.kind == Kind::Adapter && port.asked.is_none();
             rows.push([port.name.clone(), socket.clone(), id.clone(), what]);
         }
@@ -358,6 +378,37 @@ mod tests {
             entry_of(&entries, "COM3").usb.as_ref().expect("usb").path,
             [2]
         );
+    }
+
+    #[test]
+    fn a_serial_number_with_spaces_is_matched_as_windows_writes_it() {
+        let devices = vec![
+            usb(0x10c4, 0xea60, Some("IC-9700 01 A"), &[1]),
+            usb(0x10c4, 0xea60, Some("IC-9700 01 B"), &[2]),
+        ];
+        let b = usb(0x10c4, 0xea60, Some("IC-9700_01_B"), &[]);
+        let entries = join(devices, vec![port("COM8", Some(b))]);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(
+            entry_of(&entries, "COM8").usb.as_ref().expect("usb").path,
+            [2]
+        );
+    }
+
+    #[test]
+    fn the_channels_of_one_chip_are_told_apart() {
+        let chip = usb(0x0403, 0x6011, Some("Debug"), &[1]);
+        let b = port("COM16", Some(usb(0x0403, 0x6011, Some("DEBUGB"), &[])));
+        let shown = text(&join(vec![chip], vec![b]), false);
+        assert!(shown.contains("channel B"), "{shown}");
+    }
+
+    #[test]
+    fn an_absent_device_shows_when_a_twin_took_its_port() {
+        let twin = usb(0x10c4, 0xea60, Some("77"), &[1]);
+        let entries = join(vec![twin.clone()], vec![port("COM3", Some(twin))]);
+        let old = usb(0x10c4, 0xea60, Some("0001"), &[]);
+        assert_eq!(absent(&entries, vec![port("COM3", Some(old))]).len(), 1);
     }
 
     #[test]

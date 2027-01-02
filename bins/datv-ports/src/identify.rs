@@ -68,6 +68,7 @@ const KNOWN: &[(u16, u16, &str)] = &[
     (0x048d, 0x9135, "USB DVB-T receiver (ITE IT9135)"),
     (0x048d, 0x9306, "USB DVB-T receiver (ITE IT930x)"),
     (0x1422, 0x5012, "Bird 5012 power sensor"),
+    (0x1d50, 0x6018, "Black Magic debug probe"),
     (0x0957, 0x0718, "Keysight 82357B GPIB adapter"),
     (0x0c26, 0x0043, "Icom IC-905"),
     (0x734c, 0x5530, "TBS 5530 DVB receiver"),
@@ -134,7 +135,7 @@ pub fn identify(vid: u16, pid: u16, product: Option<&str>, serial: Option<&str>)
     }
     match (vid, pid) {
         (0x0483, 0x5740) => of(
-            "tinySA, NanoVNA, SA6 or another STM32 instrument",
+            "tinySA, NanoVNA, SA6, ADF5355 generator or another STM32 device",
             Kind::Known,
             false,
         ),
