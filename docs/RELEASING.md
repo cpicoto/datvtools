@@ -8,7 +8,8 @@ the licence files, and publishes a GitHub release with checksums.
 
 1. Choose the version. All crates share one version, in `[workspace.package]` of the root
    `Cargo.toml`.
-2. In a pull request: set that version, run `cargo check` so `Cargo.lock` follows, and add a
+2. In a pull request: set that version, run `cargo check` so `Cargo.lock` follows,
+   `cargo update -p datv-supervisor` in `apps/datv-gui/src-tauri` for the lock file there, and add a
    `## <version>` section at the top of `CHANGELOG.md`. That section becomes the release
    notes, so write it for users: what changed, and what was and was not tested with real
    hardware.
@@ -44,8 +45,12 @@ so do the licences of the third-party crates.
 `third-party-licenses/` holds the licence texts of the crates.io crates in the programs
 (`crates.txt`) and the Rust project's notices for its standard library
 (`rust-standard-library.html`). `packaging/licenses/collect.py` makes both from `Cargo.lock` and
-the toolchain. It stops if a crate has no licence text; CI runs it on every pull request, so that
+the toolchain. The Windows packages also have `gui.txt`, the same for the desktop application. It stops if a crate has no licence text; CI runs it on every pull request, so that
 shows before a release.
+
+The Windows packages also hold the desktop application, `datv-gui.exe`. It finds the receivers in its
+own folder, and needs Microsoft's WebView2 runtime, which Windows 11 has. It is not in the Linux and macOS
+packages yet.
 
 For Linux there is also a Debian package, `datvtools_<version>_amd64.deb` and
 `datvtools_<version>_arm64.deb`, built by `packaging/deb/build.sh`. One `datvtools` package

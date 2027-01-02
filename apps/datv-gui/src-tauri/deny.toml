@@ -1,0 +1,30 @@
+# cargo-deny for the desktop application, a workspace of its own. As ../../../deny.toml, plus the
+# licences that Tauri's own dependencies have. All are compatible with GPL-3.0-or-later.
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+
+[licenses]
+version = 2
+allow = [
+  "MIT", "Apache-2.0", "Unicode-3.0", "BSD-3-Clause", "GPL-3.0-or-later",
+  "Zlib",
+  # Tauri's HTML and CSS handling
+  "MPL-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

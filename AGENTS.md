@@ -14,6 +14,7 @@ out of scope. Read it before proposing structure.
 ```
 crates/   libraries: demodulators, hardware drivers, protocols
 bins/     one thin program per hardware type
+apps/     the desktop application, a Cargo workspace of its own (its README has the checks)
 docs/     plan, release process, driver setup
 ```
 

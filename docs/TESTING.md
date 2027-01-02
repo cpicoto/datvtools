@@ -139,6 +139,25 @@ And its own:
 | P12 | The network keeps up | `--bw 2`, `--bw 6` and `--bw 8`, 5 minutes each | `drops` stays at 0. |
 | P13 | Settings put back | Read the receiver's rate, frequency, bandwidth and gain mode (`iio_attr`) before and after a run ended with `--seconds`, and one ended with Ctrl+C | They are the same. |
 
+## datv-gui
+
+### What you need
+
+The Windows package, unpacked, and the radio and signal of `datv-hackrf-rx`. Another radio as well for G4.
+No other program may be using the radios.
+
+### Checks
+
+| # | What | How | Passes when |
+| --- | --- | --- | --- |
+| G1 | Starts and finds the receivers | Start `datv-gui.exe` from the unpacked folder, by double-click. | The window opens, with no console window, and lists the receivers of the package with its version, and the radio's serial number. |
+| G2 | Receives | For the HackRF, options `--freq FREQ --bw BW --udp 127.0.0.1:5600`, Start; the player command of H4. | The row goes from Searching to Locked with the transmitter's mode, as H3; the picture plays for 5 minutes. No console window appears. |
+| G3 | Stops the radio | Stop, then Start again, three times. Then the same with `--bias-tee` and the voltmeter of H6. | It says Stopped within 2 s, and locks again each time. The voltage is off after each stop. |
+| G4 | Two radios | Start a receiver on each of two radios, with different `--udp` ports. Stop one. | Both lock; the other one goes on. |
+| G5 | Log | Log, on a running receiver. Close the Log window. | It shows the command line and the program's messages; the receiver goes on. |
+| G6 | Lost radio | Pull the USB cable of a running HackRF. Plug it in, Start again. | Failed, with the reason of H7; then it locks again. |
+| G7 | Closing | With a receiver running, close the Receivers window: Cancel, then again: Stop and quit. Then start it once more and end `datv-gui.exe` in the Task Manager. | It asks first. Afterwards no `datv-*-rx.exe` is left in the Task Manager, both times. |
+
 ## Other programs
 
 Each new receiver adds its own section here, with the same parts: what you need, numbered

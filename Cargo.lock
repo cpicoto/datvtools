@@ -306,7 +306,9 @@ dependencies = [
  "clap",
  "ctrlc",
  "datv-rx-cli",
+ "datv-supervisor",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -428,6 +430,15 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "datv-supervisor"
+version = "0.5.4"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

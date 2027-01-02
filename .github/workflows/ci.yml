@@ -37,7 +37,7 @@ jobs:
       - name: Every source file has an SPDX line
         shell: bash
         run: |
-          missing=$(git ls-files '*.rs' '*.sh' 'packaging/**' '.github/workflows/*.yml' \
+          missing=$(git ls-files '*.rs' '*.sh' 'packaging/**' '.github/workflows/*.yml' ':!packaging/licenses/texts' \
             | xargs grep -L -E '^(//|#) SPDX-License-Identifier: ' || true)
           if [ -n "$missing" ]; then
             echo "::error::no SPDX-License-Identifier line in:"

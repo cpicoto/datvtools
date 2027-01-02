@@ -11,6 +11,7 @@
 //! datv-fake-rx --json --udp 127.0.0.1:5600 # also sends null TS packets while locked
 //! datv-fake-rx --json --fail-after 3       # the "radio" is lost after 3 s: exit code 1
 //! datv-fake-rx --json --never-lock         # stays searching
+//! datv-fake-rx --json --ignore-stop        # has to be killed
 //! ```
 
 use std::io::Write;
@@ -88,6 +89,9 @@ struct Args {
     /// Print a JSON description of this program and its parameters, and exit.
     #[arg(long)]
     describe: bool,
+    /// List two made-up radios and exit.
+    #[arg(long)]
+    list: bool,
     /// Seconds of searching before the fake lock.
     #[arg(long, default_value_t = 2.0, value_parser = seconds)]
     lock_after: f64,
@@ -97,6 +101,9 @@ struct Args {
     /// Lose the fake radio after this many seconds and exit with code 1 (0 = never).
     #[arg(long, default_value_t = 0.0, value_parser = seconds)]
     fail_after: f64,
+    /// Hang when asked to stop, as a receiver whose radio driver is stuck.
+    #[arg(long)]
+    ignore_stop: bool,
 }
 
 /// A duration in seconds: finite and not negative.
@@ -240,6 +247,19 @@ fn main() -> anyhow::Result<()> {
         println!("{}", serde_json::to_string_pretty(&description()?)?);
         return Ok(());
     }
+    if a.list {
+        for (serial, bus) in [("fake0001", "1"), ("fake0002", "2")] {
+            if a.json {
+                println!(
+                    "{}",
+                    json!({"serial": serial, "name": "Fake radio", "bus": bus})
+                );
+            } else {
+                println!("{serial} (Fake radio, {bus})");
+            }
+        }
+        return Ok(());
+    }
     locked_standard(&a).map_err(anyhow::Error::msg)?;
     let mut ts_out = a
         .ts_out
@@ -303,7 +323,8 @@ fn main() -> anyhow::Result<()> {
             }
         }
         let failed = a.fail_after > 0.0 && secs >= a.fail_after;
-        let done = stop.load(Ordering::Relaxed) || failed || (a.seconds > 0.0 && secs >= a.seconds);
+        let asked = stop.load(Ordering::Relaxed) && !a.ignore_stop;
+        let done = asked || failed || (a.seconds > 0.0 && secs >= a.seconds);
         if el >= next_status || done {
             next_status += every;
             let error = if failed {

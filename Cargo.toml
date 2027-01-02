@@ -11,12 +11,16 @@ members = [
     "crates/datv-pluto",
     "crates/datv-board",
     "crates/datv-rx-cli",
+    "crates/datv-supervisor",
     "bins/datv-hackrf-rx",
     "bins/datv-rtlsdr-rx",
     "bins/datv-pluto-rx",
     "bins/datv-fake-rx",
     "bins/datv-sdr-rx",
 ]
+# the desktop application needs WebKitGTK to build on Linux; it is a workspace of its own so
+# that the tools do not
+exclude = ["apps"]
 
 [workspace.package]
 version = "0.5.4"
@@ -38,6 +42,7 @@ datv-hackrf = { path = "crates/datv-hackrf" }
 datv-rtlsdr = { path = "crates/datv-rtlsdr" }
 datv-pluto = { path = "crates/datv-pluto" }
 datv-rx-cli = { path = "crates/datv-rx-cli" }
+datv-supervisor = { path = "crates/datv-supervisor" }
 # external
 anyhow = "1"
 thiserror = "2"

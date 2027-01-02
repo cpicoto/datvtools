@@ -15,5 +15,9 @@ clap = { workspace = true }
 anyhow = { workspace = true }
 ctrlc = { workspace = true }
 
+[dev-dependencies]
+datv-supervisor = { workspace = true }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

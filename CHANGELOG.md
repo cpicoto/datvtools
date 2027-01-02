@@ -18,6 +18,12 @@ notes. Newest first.
   25 kHz, and 8 of 412 in one at 12.5 kHz. DVB-T2 locked in 2 to 5 s from 50 to 25 kHz and in about 10 s at 12.5 kHz, DVB-T at
   12.5 kHz in 30 s. **Not tested with a radio:** other constellations and code rates, DVB-T above 12.5 kHz, video and sound in these
   widths, and a transmitter other than the B210.
+- `datv-hackrf-rx --list --json` prints one JSON object per HackRF, as the other receivers do. Without
+  `--json` the list is as before.
+- **A desktop application, `datv-gui.exe`, in the Windows packages.** It finds the receivers beside it and
+  their radios, starts and stops any number of them, and shows lock, SNR, bit rate and messages. Options are
+  typed as on the command line. It needs Microsoft's WebView2 runtime, which Windows 11 has. On Linux and macOS
+  it can be built from source (`apps/datv-gui`).
 
 - **datv-hackrf-rx and datv-rtlsdr-rx receive 5 kHz channels too**, DVB-T and DVB-T2: `--bw 0.005`, and `--auto` finds them. DVB-T2 at
   code rate 1/2 carries 2 to 12 kbit/s there, a frame of 6 to 12 s at a time: enough for speech, not for a conversation. Received from
