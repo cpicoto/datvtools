@@ -95,13 +95,19 @@ fn serial_ports() -> anyhow::Result<Vec<Serial>> {
         .collect())
 }
 
-fn run(args: &Args) -> anyhow::Result<ExitCode> {
-    // one list is still worth printing without the other
-    let devices = usb_devices().unwrap_or_else(|e| {
+fn or_warn<T>(list: anyhow::Result<Vec<T>>) -> Vec<T> {
+    list.unwrap_or_else(|e| {
         eprintln!("warning: {e:#}");
         Vec::new()
-    });
-    let mut ports = serial_ports()?;
+    })
+}
+
+fn run(args: &Args) -> anyhow::Result<ExitCode> {
+    // one list is still worth printing without the other
+    let (devices, mut ports) = match (usb_devices(), serial_ports()) {
+        (Err(usb), Err(serial)) => anyhow::bail!("{usb:#}; {serial:#}"),
+        (usb, serial) => (or_warn(usb), or_warn(serial)),
+    };
     let mut missing = false;
     for wanted in &args.ask {
         match ports

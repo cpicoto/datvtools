@@ -62,10 +62,13 @@ fn owner(port: &Usb, devices: &[Usb]) -> Option<usize> {
     let by_place = same.iter().copied().find(|&i| {
         !port.path.is_empty() && devices[i].path == port.path && devices[i].bus == port.bus
     });
+    // two devices can carry the same serial number: then it decides nothing
     let by_serial = || {
-        same.iter()
+        let mut fits = same
+            .iter()
             .copied()
-            .find(|&i| channel(port, &devices[i]).is_some())
+            .filter(|&i| channel(port, &devices[i]).is_some());
+        fits.next().filter(|_| fits.next().is_none())
     };
     by_place.or_else(by_serial).or_else(|| {
         if let [only] = same[..] {
@@ -133,7 +136,11 @@ pub fn absent(entries: &[Entry], remembered: Vec<Serial>) -> Vec<Serial> {
         .into_iter()
         .filter(|r| {
             !entries.iter().any(|e| {
-                same(&e.usb, &r.usb) && e.ports.iter().any(|p| p.name.eq_ignore_ascii_case(&r.name))
+                // either of the two lists may lack the serial number
+                e.ports.iter().any(|p| {
+                    p.name.eq_ignore_ascii_case(&r.name)
+                        && (same(&p.usb, &r.usb) || same(&e.usb, &r.usb))
+                })
             })
         })
         .collect();
@@ -409,6 +416,32 @@ mod tests {
         let entries = join(vec![twin.clone()], vec![port("COM3", Some(twin))]);
         let old = usb(0x10c4, 0xea60, Some("0001"), &[]);
         assert_eq!(absent(&entries, vec![port("COM3", Some(old))]).len(), 1);
+    }
+
+    #[test]
+    fn a_serial_number_that_two_devices_share_decides_nothing() {
+        let twin = |path| usb(0x10c4, 0xea60, Some("0001"), path);
+        let entries = join(
+            vec![twin(&[1]), twin(&[2])],
+            vec![port("COM3", Some(twin(&[])))],
+        );
+        assert!(entry_of(&entries, "COM3")
+            .usb
+            .as_ref()
+            .expect("usb")
+            .path
+            .is_empty());
+        assert_eq!(entries.len(), 3);
+    }
+
+    #[test]
+    fn a_connected_port_is_not_absent_when_only_the_port_list_has_its_serial_number() {
+        let entries = join(
+            vec![usb(0x10c4, 0xea60, None, &[1])],
+            vec![port("COM3", Some(usb(0x10c4, 0xea60, Some("0001"), &[1])))],
+        );
+        let old = usb(0x10c4, 0xea60, Some("0001"), &[]);
+        assert!(absent(&entries, vec![port("COM3", Some(old))]).is_empty());
     }
 
     #[test]
