@@ -16,5 +16,9 @@ serde_json = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
 
+# The serial ports that Windows remembers of devices not connected now.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
 [lints]
 workspace = true

@@ -9,6 +9,7 @@
 mod hides;
 mod identify;
 mod map;
+mod remembered;
 
 use std::process::ExitCode;
 
@@ -115,6 +116,10 @@ fn run(args: &Args) -> anyhow::Result<ExitCode> {
         println!("{}", map::json(&entries));
     } else {
         print!("{}", map::text(&entries, args.all));
+        print!(
+            "{}",
+            map::absent_text(&map::absent(&entries, remembered::ports()))
+        );
     }
     Ok(ExitCode::from(if missing { 3 } else { 0 }))
 }

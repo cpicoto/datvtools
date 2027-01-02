@@ -16,6 +16,10 @@ sent, and it works while other programs use the devices.
 **USB SOCKET** is the controller and the path of hub ports from it: `2:1.4` is controller 2, port 1,
 then port 4 of the hub there. A device keeps it while it stays in the same socket.
 
+On Windows it ends with the devices that are not connected now and the COM number each one had last. A
+device that has gone missing is there; one that came back under another number is in both lists. The
+JSON output has only what is connected.
+
 ## HiDes receivers and transmitters
 
 A HiDes HV-110/HV-120 or a HiDes transmitter with a serial control port hangs on a USB serial adapter,

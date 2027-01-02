@@ -109,6 +109,45 @@ pub fn join(devices: Vec<Usb>, ports: Vec<Serial>) -> Vec<Entry> {
     entries
 }
 
+/// The remembered ports whose device is not connected now. The same number can appear twice, or be
+/// in use by another device: Windows hands out the number of an absent device again.
+pub fn absent(entries: &[Entry], remembered: Vec<Serial>) -> Vec<Serial> {
+    let ids = |u: &Option<Usb>| u.as_ref().map(|u| (u.vid, u.pid));
+    let mut gone: Vec<Serial> = remembered
+        .into_iter()
+        .filter(|r| {
+            !entries.iter().any(|e| {
+                ids(&e.usb) == ids(&r.usb)
+                    && e.ports.iter().any(|p| p.name.eq_ignore_ascii_case(&r.name))
+            })
+        })
+        .collect();
+    gone.sort_by_key(|p| (p.name.len(), p.name.clone()));
+    gone
+}
+
+pub fn absent_text(gone: &[Serial]) -> String {
+    if gone.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\nNot connected now, with the port each one had last:\n");
+    let width = gone.iter().map(|p| p.name.len()).max().unwrap_or(0);
+    for port in gone {
+        let Some(u) = &port.usb else { continue };
+        let name = identify(u.vid, u.pid, None, u.serial.as_deref()).name;
+        let serial = u
+            .serial
+            .as_ref()
+            .map(|s| format!(", serial {s}"))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "{:<width$}  {:04x}:{:04x}  {name}{serial}\n",
+            port.name, u.vid, u.pid
+        ));
+    }
+    out
+}
+
 fn answer_text(asked: &Result<Answer, String>) -> String {
     match asked {
         Ok(Answer::Receiver { version: Some(v) }) => format!("HiDes RECEIVER, version {v}"),
@@ -345,6 +384,28 @@ mod tests {
         );
         assert!(shown.contains("1 other USB devices not shown"), "{shown}");
         assert!(text(&entries, true).contains("046d:0001"));
+    }
+
+    #[test]
+    fn a_remembered_port_is_absent_unless_its_own_device_has_it_now() {
+        let here = usb(0x10c4, 0xea60, Some("7"), &[1]);
+        let entries = join(vec![here.clone()], vec![port("COM7", Some(here.clone()))]);
+        let old = usb(0x10c4, 0xea60, Some("0001"), &[]);
+        let other = usb(0x1d50, 0x6018, None, &[]);
+        let gone = absent(
+            &entries,
+            vec![
+                port("COM7", Some(here)),
+                port("COM7", Some(other)),
+                port("COM3", Some(old)),
+            ],
+        );
+        let shown = absent_text(&gone);
+        assert_eq!(gone.len(), 2);
+        assert!(
+            shown.contains("COM3  10c4:ea60") && shown.contains("serial 0001"),
+            "{shown}"
+        );
     }
 
     #[test]
