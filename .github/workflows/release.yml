@@ -103,6 +103,7 @@ jobs:
           # GPL section 7(b): the additional terms and the notices travel with the binaries.
           cp LICENSE NOTICE.md README.md CHANGELOG.md "$PACKAGE/"
           cp crates/datv-dvbt/ADDITIONAL-TERMS.md crates/datv-dvbt/OnAir-CONTRIBUTORS.md "$PACKAGE/"
+          cp crates/datv-codec2/LICENSE-LGPL-2.1 "$PACKAGE/"
           cp -r third-party-licenses "$PACKAGE/"
           mkdir "$PACKAGE/docs"
           cp docs/USB-DRIVERS.md docs/RENDERERS.md "$PACKAGE/docs/"
@@ -145,7 +146,7 @@ jobs:
             for bin in $BINS; do
               "$bin" --version | grep -q "OnAir by Kristijonas Adomaitis"
             done
-            for f in copyright NOTICE.md ADDITIONAL-TERMS.md OnAir-CONTRIBUTORS.md CHANGELOG.md \
+            for f in copyright LICENSE-LGPL-2.1 NOTICE.md ADDITIONAL-TERMS.md OnAir-CONTRIBUTORS.md CHANGELOG.md \
                 third-party-licenses/crates.txt third-party-licenses/rust-standard-library.html; do
               test -f "/usr/share/doc/datvtools/$f"
             done

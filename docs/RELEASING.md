@@ -36,7 +36,7 @@ pull request that changes `.github/workflows/release.yml` does the same automati
 ## What is in a package
 
 `datvtools-<version>-<target>.zip` (Windows) or `.tar.gz`: the programs, `LICENSE`,
-`NOTICE.md`, `ADDITIONAL-TERMS.md`, `OnAir-CONTRIBUTORS.md`, `README.md`, `CHANGELOG.md`,
+`NOTICE.md`, `ADDITIONAL-TERMS.md`, `OnAir-CONTRIBUTORS.md`, `LICENSE-LGPL-2.1`, `README.md`, `CHANGELOG.md`,
 `docs/USB-DRIVERS.md`, `docs/RENDERERS.md` and `third-party-licenses/`. The licence files must
 stay in the package: the OnAir attribution terms require them to travel with the binaries, and
 so do the licences of the third-party crates.
@@ -53,7 +53,7 @@ holds every program. It installs:
 
 - the programs in `/usr/bin`;
 - the licence files in `/usr/share/doc/datvtools/` (`LICENSE` as `copyright`, `NOTICE.md`,
-  `ADDITIONAL-TERMS.md`, `OnAir-CONTRIBUTORS.md`, `README.md`, `CHANGELOG.md`,
+  `ADDITIONAL-TERMS.md`, `OnAir-CONTRIBUTORS.md`, `LICENSE-LGPL-2.1`, `README.md`, `CHANGELOG.md`,
   `USB-DRIVERS.md`, `RENDERERS.md`, `third-party-licenses/`);
 - a udev rule, `/usr/lib/udev/rules.d/60-datvtools-hackrf.rules`, so a normal user can open
   a HackRF (`1d50:6089`, and the Jawbreaker and rad1o ids) without root. It gives the user at

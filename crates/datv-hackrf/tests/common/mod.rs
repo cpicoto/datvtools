@@ -59,17 +59,11 @@ pub fn dvbt_mode(bw: f64, seconds: f64, name: &str, mode: u8) -> Channel {
 /// DVB-T2 as the tezuka firmware sends it (2K, QPSK 1/2, GI 1/32, PP4); at least `seconds`
 /// long.
 pub fn dvbt2(bw: f64, seconds: f64) -> Channel {
-    let mut cfg = datv_dvbt2::gen::default_cfg(0, 0, 0, 24);
-    cfg.pp = 4;
-    cfg.l1_mod = 0;
-    cfg.t2_version = 0;
-    cfg.fec_blocks = 5;
-    let mut g = datv_dvbt2::gen::Generator::new(&cfg).expect("generator");
+    let mut g = dvbt2_generator();
     let need = (seconds * native_rate_hz(exact_bw_mhz(bw))) as usize;
-    let fb = g.frame_bytes();
-    let frames = need.div_ceil(g.frame_samples());
+    let bytes = g.frame_bytes() * need.div_ceil(g.frame_samples());
     let mut s = 5u32;
-    let ts: Vec<u8> = (0..fb * frames)
+    let ts: Vec<u8> = (0..bytes)
         .map(|i| match i % 188 {
             0 => 0x47,
             1 => 0x01,
@@ -81,7 +75,32 @@ pub fn dvbt2(bw: f64, seconds: f64) -> Channel {
             }
         })
         .collect();
+    let fb = g.frame_bytes();
     channel(bw, ts.chunks(fb).flat_map(|f| g.frame_iq(f)).collect())
+}
+
+/// The same with this transport stream, and null packets up to the end of a frame and for two
+/// frames more.
+pub fn dvbt2_of(bw: f64, ts: &[u8]) -> Channel {
+    let mut g = dvbt2_generator();
+    let fb = g.frame_bytes();
+    let mut ts = ts.to_vec();
+    let end = (ts.len().div_ceil(fb) + 2) * fb;
+    while ts.len() < end {
+        ts.extend([0x47, 0x1F, 0xFF, 0x10]);
+        ts.resize(ts.len() + 184, 0xFF);
+    }
+    ts.truncate(end);
+    channel(bw, ts.chunks(fb).flat_map(|f| g.frame_iq(f)).collect())
+}
+
+fn dvbt2_generator() -> datv_dvbt2::gen::Generator {
+    let mut cfg = datv_dvbt2::gen::default_cfg(0, 0, 0, 24);
+    cfg.pp = 4;
+    cfg.l1_mod = 0;
+    cfg.t2_version = 0;
+    cfg.fec_blocks = 5;
+    datv_dvbt2::gen::Generator::new(&cfg).expect("generator")
 }
 
 /// A channel in the radio input.

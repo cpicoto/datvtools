@@ -19,6 +19,10 @@ am` and `--auto` of the receivers that take I/Q from a radio) has no transport s
 decode the picture and code it as MPEG-2 so that the output is the same as everywhere else. They still
 display nothing.
 
+A second one, added 2027-01-01: Codec 2 voice (`datv-codec2`), which the WW7ATS firmware is to send in channels too
+narrow for other sound. No player knows it, so with `--codec2` the receivers decode it and put MP2 in its place. Without
+that flag the transport stream stays as received.
+
 ## What exists today
 
 All of it is in `rust/` of the source branch, GPL-3.0-or-later, about 97,000 lines in 23
@@ -80,6 +84,7 @@ crates/
   datv-dvbt            DVB-T receiver (imported)
   datv-dvbt2           DVB-T2 receiver (imported)
   datv-atv             new: analogue FM-ATV and AM-ATV to a transport stream
+  datv-codec2          new: Codec 2 voice in a transport stream to MP2 sound
   datv-hackrf          HackRF driver and receive chain (imported, library only)
   datv-proto-it9070    HiDes receiver protocol (imported)
   datv-hides           HiDes receiver actor (imported from datv-devices)

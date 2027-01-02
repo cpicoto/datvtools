@@ -11,6 +11,7 @@ use std::process::{Command, Output};
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_datv-rtlsdr-rx"))
         .args(args)
+        .env_remove("RUST_LOG")
         .output()
         .expect("run datv-rtlsdr-rx")
 }
@@ -62,6 +63,60 @@ fn decodes_a_recording() {
     let packets = std::fs::read(&ts).expect("ts");
     assert!(packets.windows(7).any(|w| w == b"SERVICE"));
     assert!(packets == std::fs::read(&ts2).expect("ts"));
+}
+
+/// Codec 2 voice stays as it is, and becomes MP2 with `--codec2`.
+#[test]
+fn voice_as_mp2() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let path = |n: &str| dir.path().join(n).to_str().expect("utf-8").to_owned();
+    let (cap, plain, heard) = (path("cap.cu8"), path("plain.ts"), path("heard.ts"));
+    let frames = include_bytes!("../../../crates/datv-codec2/tests/data/3200.bit").repeat(8);
+    let voice = datv_codec2::gen::Transmission {
+        mode: 0,
+        frames: &frames,
+        callsign: "N0CALL",
+        test_station: true,
+        pts: 90_000,
+    }
+    .stream(1);
+    // the first frames go by until the receiver locks
+    let mut ts = [[0x47, 0x1F, 0xFF, 0x10].as_slice(), &[0xFF; 184]]
+        .concat()
+        .repeat(700);
+    ts.extend(&voice);
+    let channel = common::dvbt2_of(1.0, &ts);
+    let seconds = channel.iq.len() as f64 / channel.native;
+    let radio = common::Radio {
+        rate: 2.4e6,
+        ..common::Radio::default()
+    };
+    let part = common::Part {
+        channel: &channel,
+        offset_hz: 0.0,
+        snr_db: 20.0,
+        at: 0.0,
+    };
+    let iq = common::capture(radio, &[part], seconds);
+    std::fs::write(&cap, iq.iter().map(|&v| v as u8 ^ 0x80).collect::<Vec<_>>()).expect("write");
+    let input = ["--iq-file", &cap, "--iq-format", "cu8", "--bw", "1"];
+
+    assert!(run(&[&input[..], &["--ts-out", &plain]].concat())
+        .status
+        .success());
+    let out = run(&[&input[..], &["--ts-out", &heard, "--codec2"]].concat());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    assert!(
+        err.contains("Codec 2 voice from N0CALL_TEST, 3200 bit/s"),
+        "{err}"
+    );
+    let plain = std::fs::read(&plain).expect("ts");
+    assert!(plain.windows(voice.len()).any(|w| w == voice));
+    let mut wanted = Vec::new();
+    datv_codec2::VoiceToMp2::new().process(&plain, &mut wanted);
+    assert!(wanted.len() > plain.len());
+    assert!(std::fs::read(&heard).expect("ts") == wanted);
 }
 
 /// Without the radio asked for: exit code 3, and the reason.

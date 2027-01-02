@@ -1,0 +1,19 @@
+[package]
+name = "datv-codec2"
+description = "Codec 2 voice in a transport stream: decoder (port of Codec 2 by David Rowe) and conversion to MP2 sound"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# codec.rs and tables.rs are ports of Codec 2 and stay under its licence, LGPL-2.1-only
+# (LICENSE-LGPL-2.1). In a program they are under the GPL, by section 3 of that licence.
+license = "GPL-3.0-or-later AND LGPL-2.1-only"
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+datv-atv = { workspace = true }
+datv-ts = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

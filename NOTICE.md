@@ -60,6 +60,15 @@ librtlsdr 2.0.1 (https://osmocom.org/projects/rtl-sdr, GPL-2.0-or-later), used h
 GPL-3.0-or-later: Copyright (C) 2012-2014 Steve Markgraf, Copyright (C) 2012 Dimitri Stolnikov;
 the tuner driver also Copyright (C) 2013 Mauro Carvalho Chehab, from the Linux kernel.
 
+## Codec 2
+
+The decoder for Codec 2 voice (`crates/datv-codec2`, `codec.rs` and `tables.rs`) is a Rust port of the
+decoder of [Codec 2](https://github.com/drowe67/codec2) at commit 19e36ba, Copyright (C) David Rowe and the
+Codec 2 contributors. As source, these two files stay under its licence, LGPL-2.1-only
+([LICENSE-LGPL-2.1](crates/datv-codec2/LICENSE-LGPL-2.1)). The copy of them that is compiled into the programs is
+under the GNU General Public License, version 3 or later, like the rest of the programs: section 3 of the LGPL 2.1
+gives that choice.
+
 ## Other components
 
 Third-party crates from crates.io keep their own licences, checked by `cargo deny`. The release

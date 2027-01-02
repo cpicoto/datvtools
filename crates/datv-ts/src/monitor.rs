@@ -913,6 +913,8 @@ fn audio_codec_name(
             let mut d = desc_start;
             while d + 2 <= desc_end {
                 match s[d] {
+                    // registration "WC2A": voice of the WW7ATS firmware in narrow channels
+                    0x05 if s[d..desc_end].starts_with(b"\x05\x04WC2A") => return Some("Codec 2"),
                     0x6A => return Some("AC3"),
                     0x7A => return Some("E-AC3"),
                     0x7C => return Some("AAC"),

@@ -169,6 +169,14 @@ fn pes(id: u8, pts: f64, data: &[u8], with_length: bool) -> Vec<u8> {
     v
 }
 
+/// Transport packets on `pid` with a piece of sound to be heard at `pts` seconds. Their continuity
+/// counters are 0: whoever sends them fills them in.
+pub fn sound_packets(pid: u16, pts: f64, data: &[u8]) -> VecDeque<[u8; 188]> {
+    let mut out = VecDeque::new();
+    packets(pid, &pes(0xC0, pts, data, true), &mut out);
+    out
+}
+
 /// Cuts a PES packet into transport packets; the first says that decoding can start here, the
 /// last is filled up in front of its data.
 fn packets(pid: u16, pes: &[u8], out: &mut VecDeque<[u8; 188]>) {
